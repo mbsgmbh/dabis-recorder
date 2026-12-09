@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DABiS Recorder</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@500;600;700&family=Red+Hat+Text:wght@400;500;600&family=Red+Hat+Mono:wght@400;500&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#070f26;--band:#0b1f4b;--panel:#0e1a3a;--card:#111f45;--card2:#16275a;--line:#24304d;--ink:#e7ecf6;--mut:#9aa6bd;--acc:#e0115f;--acc2:#ff4d8d;--ok:#3fcf82;--warn:#f0a63a;--bad:#ff6b6b;--doku:#3d5fa8;--doku2:#5a7fd0}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 "Red Hat Text",system-ui,sans-serif;overflow-x:clip;margin:0}
+button,input,select{font:inherit;color:inherit}
+.mono,code,pre{font-family:"Red Hat Mono",ui-monospace,monospace}
+.gut{padding-left:max(3vw,16px);padding-right:max(3vw,16px)}
+.head{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px 28px;padding-block:22px 14px}
+.head h1{font:700 clamp(26px,3vw,34px)/1.1 "Red Hat Display";margin:0}
+.sub{color:var(--mut);margin-top:6px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-weight:600;font-size:13px;background:#123b2c;color:var(--ok);white-space:nowrap}
+.pill.warn{background:#3d2a10;color:var(--warn)}.pill.bad{background:#4a1420;color:var(--bad)}.pill.mut{background:#1b2850;color:var(--mut)}.pill.rec{background:#4a1430;color:#fff}
+.pill.rec::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--acc);animation:blink 1s steps(2) infinite}
+.sum{margin-left:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 16px;min-width:320px;display:grid;gap:6px}
+.sum .row{display:flex;justify-content:space-between;gap:12px}
+.sum strong{font:600 20px "Red Hat Display"}
+.bar{display:flex;height:12px;border-radius:4px;background:#1b2850;overflow:hidden}.bar i{display:block;height:100%}
+.muted{color:var(--mut);font-size:13.5px}
+.btn{background:var(--card2);border:1px solid #2c3d70;border-radius:8px;padding:7px 12px;cursor:pointer;font-weight:500;min-height:36px}
+.btn:hover{border-color:var(--acc2)}.btn.pri{background:var(--acc);border-color:var(--acc)}.btn.sm{padding:4px 9px;min-height:30px;font-size:13px}
+.btn:focus-visible,.tabs button:focus-visible,.blk:focus-visible,.seg:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+.tool{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding-bottom:12px}
+.hint{color:var(--mut);font-size:13.5px}.hint b{color:var(--ink)}
+.work{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.card h3{font:600 15px "Red Hat Display";margin:0 0 8px}
+.tl{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:14px;align-content:start}
+.tlhead{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+.find{display:flex;gap:6px;align-items:center}
+.find input,.find select{background:#0a1430;border:1px solid #2c3d70;border-radius:7px;padding:6px 8px;font-size:15px;min-height:36px}
+.lanes{display:grid;grid-template-columns:118px minmax(0,1fr);gap:6px 8px;align-items:center}
+.lab{font-size:13px;color:var(--mut);line-height:1.2}.lab b{color:var(--ink);font-weight:600;display:block;font-size:13.5px}
+.lane{position:relative;height:44px;background:#0b1533;border:1px solid #1f2c55;border-radius:6px;overflow:hidden}
+.lane.doku{height:30px}
+.hours{position:relative;height:16px;font:500 10.5px "Red Hat Mono";color:var(--mut)}
+.hours span{position:absolute;transform:translateX(-50%)}
+.grid-h{position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(100%/24 - 1px),#1f2c55 calc(100%/24 - 1px) calc(100%/24));pointer-events:none}
+.seg{position:absolute;top:3px;bottom:3px;background:var(--doku);border-right:1px solid #0b1533;border-radius:2px;cursor:pointer;padding:0}
+.seg:hover,.seg.sel{background:var(--doku2)}.seg.sel{outline:2px solid #fff;z-index:2}
+.gap{position:absolute;top:0;bottom:0;background:var(--bad);min-width:3px;z-index:1}
+.sil{position:absolute;top:0;bottom:0;background:var(--warn);min-width:3px;z-index:1;opacity:.9}
+.blk{position:absolute;top:4px;bottom:4px;border-radius:5px;border:0;cursor:pointer;padding:0 6px;font:600 11.5px "Red Hat Text";color:#fff;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:6px;background:#2a7a55}
+.blk.warte{background:#7a5a1e}.blk.fehler{background:#9c2a3a}.blk.laeuft{background:var(--acc);animation:grow 1.4s ease-in-out infinite}
+.blk.sel{outline:2px solid #fff;z-index:2}
+.now{position:absolute;top:-4px;bottom:-4px;width:2px;background:#fff;z-index:3;pointer-events:none}
+.cur{position:absolute;top:0;bottom:0;width:2px;background:var(--warn);z-index:3;pointer-events:none}
+.ovl{position:relative;grid-column:2;height:0}
+@keyframes blink{50%{opacity:.2}}
+@keyframes grow{50%{filter:brightness(1.25)}}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--mut)}
+.sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+.insp{display:flex;flex-direction:column;gap:10px}
+.ttl{font:600 21px/1.2 "Red Hat Display"}
+.wave{display:flex;align-items:center;gap:1px;height:56px;background:#0a1430;border:1px solid var(--line);border-radius:8px;padding:4px 6px}
+.wave i{flex:1;background:var(--doku2);border-radius:1px;min-height:2px}
+.wave.m i{background:var(--acc2)}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:13.5px;margin:0}
+.kv dt{color:var(--mut)}.kv dd{margin:0;overflow-wrap:anywhere}
+.flow{display:grid;gap:6px}
+.node{background:var(--card2);border:1px solid #2c3d70;border-radius:9px;padding:8px 10px;display:flex;justify-content:space-between;gap:8px;font-size:13.5px}
+.node small{color:var(--mut);font-family:"Red Hat Mono";font-size:12px;text-align:right}
+.node.ok{border-color:var(--ok)}.node.bad{border-color:var(--bad);background:#3a1420}.node.run{border-color:var(--warn)}
+.arrow{height:14px;width:3px;margin-left:22px;background:var(--acc2) repeating-linear-gradient(180deg,transparent 0 5px,#fff8 5px 8px);animation:flow 1s linear infinite}
+.arrow.dead{background:#3a4a78;animation:none}
+@keyframes flow{to{background-position:0 8px}}
+pre{background:#060c20;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;line-height:1.5;overflow-x:auto;margin:0;color:#c7d2ea;white-space:pre}
+.fld{display:grid;gap:3px;font-size:13px;color:var(--mut)}
+.fld input,.fld select{background:var(--panel);border:1px solid #2c3d70;border-radius:7px;padding:7px 8px;font-size:15px;color:var(--ink);width:100%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tabs{display:flex;gap:4px;margin:14px 0 10px;flex-wrap:wrap}
+.tabs button{background:none;border:0;padding:8px 12px;border-radius:7px;cursor:pointer;color:var(--mut);font-weight:600;min-height:40px}
+.tabs button.on{background:var(--card2);color:var(--ink)}
+.pane{display:grid;gap:12px}
+.g2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--mut);font-weight:500;font-size:13px;padding:6px 8px;white-space:nowrap}
+td{padding:7px 8px;border-top:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;font-family:"Red Hat Mono";white-space:nowrap}
+tr.pick{cursor:pointer}tr.pick:hover td{background:#14244f}tr.on td{background:#1a2a5c}
+.tag{display:inline-block;font:500 11px "Red Hat Mono";padding:1px 6px;border-radius:4px;background:#1b2850;color:var(--mut);margin-right:4px;white-space:nowrap}
+.log{height:300px;overflow:auto;font-size:12.5px}
+.lr{display:grid;grid-template-columns:64px max-content minmax(0,1fr);gap:10px;padding:4px 0;border-top:1px solid #1b2850}
+.lr .t{color:var(--mut)}.lr .s{color:var(--acc2);white-space:nowrap}.lr.al .s{color:var(--bad)}.lr.ok .s{color:var(--ok)}
+.lr .p{color:#c7d2ea;overflow-wrap:anywhere}
+.rule{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;padding:10px 0;border-top:1px solid var(--line);align-items:start}
+.rule:first-of-type{border-top:0}
+.rule .ic{width:34px;height:34px;border-radius:8px;display:grid;place-items:center;background:var(--card2);font:600 12px "Red Hat Mono";color:var(--acc2)}
+.concept{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:22px 0 40px}
+.concept h3{font:600 17px "Red Hat Display";margin:0 0 6px}
+.concept li{color:#c7d2ea;font-size:14.5px;margin:0 0 6px}
+.concept ul{padding-left:18px;margin:0}
+.concept code{font-size:12.5px;color:var(--ink);overflow-wrap:anywhere}
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:10px 0;border-top:1px solid var(--line)}
+.chain:first-of-type{border-top:0}
+.chain .wl{width:70px;font-weight:600;font-size:13.5px}
+.kn{background:var(--card2);border:1px solid #2c3d70;border-radius:8px;padding:5px 9px;font-size:13px;white-space:nowrap}
+.kn.rec{border-color:var(--acc);background:#3a1430;color:#fff}
+.kn.rec::before{content:"●";color:var(--acc2);margin-right:5px}
+.kn.enc{border-color:var(--ok)}
+.ar{color:var(--mut);font-size:13px}
+.tap{display:flex;flex-direction:column;align-items:center;gap:2px}
+.tap small{color:var(--acc2);font:500 11px 'Red Hat Mono'}
+.meter{display:inline-block;width:90px;height:8px;background:#1b2850;border-radius:3px;overflow:hidden;vertical-align:middle;margin-right:6px}.meter i{display:block;height:100%;background:linear-gradient(90deg,var(--ok) 70%,var(--warn) 88%,var(--bad))}
+.sinkcard{background:var(--panel);border:1px solid var(--acc);border-radius:10px;padding:12px;display:grid;gap:8px}
+[hidden]{display:none!important}
+@media(max-width:1100px){.work{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:820px){.g2,.concept{grid-template-columns:minmax(0,1fr)}.sum{margin-left:0;min-width:0;width:100%}.lr{grid-template-columns:62px minmax(0,1fr)}.lr .p{grid-column:1/-1}}
+@media(max-width:600px){.lanes{grid-template-columns:minmax(0,1fr)}.lab{margin-top:6px}.ovl{grid-column:1}.hours span:nth-child(odd){visibility:hidden}.blk{font-size:0}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-top:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mut);text-align:left}.two{grid-template-columns:1fr}.rule{grid-template-columns:auto minmax(0,1fr)}.rule>div:last-child{grid-column:2}}
+@media(prefers-reduced-motion:reduce){.arrow,.blk.laeuft,.pill.rec::before{animation:none}}
+
+main{padding-bottom:40px}
+.err{background:#2a0f1c;border:1px solid var(--bad);border-radius:10px;padding:8px 12px;color:#ffd0d0;margin-bottom:10px}
+.ok-msg{background:#0f2a1f;border:1px solid var(--ok);border-radius:10px;padding:8px 12px;margin-bottom:10px}
+.day{display:flex;gap:6px;align-items:center}
+.day input{background:#0a1430;border:1px solid #2c3d70;border-radius:7px;padding:6px 8px;font-size:15px;min-height:36px}
+audio{width:100%;height:36px}
+.seg-z{display:inline-flex;background:#0a1430;border:1px solid #2c3d70;border-radius:9px;padding:3px}.seg-z button{background:none;border:0;border-radius:7px;padding:4px 10px;cursor:pointer;color:var(--mut);font-weight:600;font-size:13px;min-height:30px}.seg-z button.on{background:var(--card2);color:var(--ink)}
+.empty{color:var(--mut);font-size:14px;padding:18px 4px}
+.dlg{position:fixed;inset:0;background:#0009;display:grid;place-items:center;z-index:20;padding:16px}
+.dlg>div{background:var(--card);border:1px solid #2c3d70;border-radius:14px;padding:18px;width:min(560px,100%);display:grid;gap:12px;max-height:92vh;overflow:auto}
+.dlg h3{font:600 18px "Red Hat Display";margin:0}
+.row-btn{display:flex;gap:6px;flex-wrap:wrap}
+.chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px}
+.chk input{width:auto}
+.tage{display:flex;gap:4px;flex-wrap:wrap}
+.tage label{display:flex;align-items:center;gap:4px;background:var(--panel);border:1px solid #2c3d70;border-radius:7px;padding:4px 8px;font-size:13px;color:var(--ink)}
+.rule.off{opacity:.55}
+.n8n-a{color:var(--acc2);overflow-wrap:anywhere}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll(".stack td:not([data-l])")){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest("table").rows[0].cells[i]?.textContent||""}}).observe(document,{childList:true,subtree:true})</script>
+</head><body>
+<main class="gut">
+  <div class="head">
+    <div>
+      <h1>Recorder</h1>
+      <div class="sub">Programmdokumentation und Mitschnitte <span id="pills"></span></div>
+    </div>
+    <div class="sum">
+      <div class="row"><span class="muted" id="spOrt">Speicher</span><span class="mono muted" id="spFrei"></span></div>
+      <strong id="spText">…</strong>
+      <div class="bar" id="spBar"></div>
+    </div>
+  </div>
+  <div id="meldung"></div>
+
+  <div class="tool">
+    <button class="btn pri" id="bStart">Mitschnitt starten …</button>
+    <div class="day"><button class="btn sm" id="dVor" aria-label="Tag zurück">‹</button><input type="date" id="dTag" aria-label="Tag"><button class="btn sm" id="dNach" aria-label="Tag vor">›</button><button class="btn sm" id="dHeute">Heute</button></div>
+    <span class="hint">Block oder Doku-Abschnitt anklicken zeigt Details und Player.</span>
+  </div>
+
+  <div class="work">
+    <section class="tl" aria-label="Tagesansicht">
+      <div class="tlhead">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><strong style="font:600 15px 'Red Hat Display'" id="tlTitel"></strong><div class="seg-z" role="group" aria-label="Zeitraum"><button data-zoom="24" class="on">24 h</button><button data-zoom="6">6 h</button><button data-zoom="1">1 h</button></div></div>
+        <div class="find"><label class="muted" for="fT">Was lief um</label><input id="fT" type="time" step="1" class="mono"><select id="fW" aria-label="Welle"></select><button class="btn sm" id="bFind">Suchen</button></div>
+      </div>
+      <div class="lanes" id="lanes"></div>
+      <div class="legend"><span><i class="sw" style="background:var(--doku)"></i>Doku-Abschnitt</span><span><i class="sw" style="background:#2a7a55"></i>Mitschnitt fertig</span><span><i class="sw" style="background:#7a5a1e"></i>wartet auf n8n</span><span><i class="sw" style="background:#9c2a3a"></i>Fehler</span><span><i class="sw" style="background:var(--acc)"></i>nimmt auf</span><span><i class="sw" style="background:var(--bad)"></i>Lücke</span><span><i class="sw" style="background:var(--warn)"></i>Stille</span></div>
+    </section>
+    <aside class="card insp" id="insp"><p class="muted" style="margin:0">Nichts ausgewählt.</p></aside>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button class="on" data-tab="auf">Mitschnitte</button>
+    <button data-tab="reg">Regeln</button>
+    <button data-tab="doku">Programmdoku</button>
+    <button data-tab="ein">Eingänge aus der Kreuzschiene</button>
+    <button data-tab="bus">Bus &amp; n8n</button>
+  </div>
+
+  <section class="pane" id="t-auf">
+    <div class="card"><h3>Mitschnitte am <span id="aTag"></span></h3>
+      <div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Welle</th><th>Zeit</th><th class="n">Dauer</th><th>Auslöser</th><th>Format</th><th>Status</th><th>n8n</th></tr></thead><tbody id="aRows"></tbody></table></div>
+      <div class="empty" id="aLeer" hidden>Keine Mitschnitte an diesem Tag.</div>
+    </div>
+  </section>
+
+  <section class="pane" id="t-reg" hidden>
+    <div class="card"><h3>Wann aufgenommen wird <button class="btn sm" style="float:right" id="rNeu">Regel anlegen</button></h3><div id="rList"></div></div>
+    <div class="card" id="rEdit" hidden></div>
+  </section>
+
+  <section class="pane" id="t-doku" hidden>
+    <div class="g2">
+      <div class="card"><h3>Dauermitschnitt</h3><dl class="kv" id="dEinst"></dl>
+        <p class="muted" style="margin:10px 0 0">Einstellungen in <code>config/recorder.env</code> (DOKU_…), danach Dienst neu starten. Die Aufbewahrungsfrist nach dem zuständigen Landesmediengesetz festlegen. Ältere Abschnitte löscht der Dienst stündlich, geschützte bleiben.</p></div>
+      <div class="card"><h3>Laufende Doku</h3><div id="dLauf"></div></div>
+    </div>
+    <div class="card"><h3>Ablage (Samba-Freigabe audio)</h3><pre id="dAblage"></pre></div>
+  </section>
+
+  <section class="pane" id="t-ein" hidden>
+    <div class="card"><h3>Recorder-Eingänge</h3>
+      <p class="muted" style="margin:0 0 8px">Jeder Eingang ist eine Senke vom Typ <b>Recorder</b> in der Kreuzschiene. Dort legst du fest, an welcher Stelle der Kette abgegriffen wird. Der Eingang mit dem Namen <b class="mono" id="eDokuName"></b> wird dauerhaft dokumentiert.</p>
+      <div class="scroll"><table class="stack"><thead><tr><th>Eingang</th><th>Welle</th><th>Adresse</th><th>Pegel</th><th>Genutzt von</th><th>Zustand</th></tr></thead><tbody id="eRows"></tbody></table></div>
+      <div class="empty" id="eLeer" hidden>Noch kein Eingang. In der Kreuzschiene eine „Senke Recorder“ anlegen und speichern, sie erscheint hier innerhalb einer Minute.</div>
+    </div>
+  </section>
+
+  <section class="pane" id="t-bus" hidden>
+    <div class="g2">
+      <div class="card"><h3>Themen</h3>
+        <div class="scroll"><table class="stack"><thead><tr><th>Thema</th><th>Zweck</th></tr></thead><tbody>
+          <tr><td class="mono">recorder.&lt;welle&gt;.start</td><td>Mitschnitt beginnt</td></tr>
+          <tr><td class="mono">recorder.&lt;welle&gt;.fertig</td><td>Datei geschlossen: hier startet der n8n-Workflow</td></tr>
+          <tr><td class="mono">recorder.&lt;welle&gt;.fehler</td><td>Aufnahme oder Doku gestört</td></tr>
+          <tr><td class="mono">recorder.&lt;welle&gt;.doku.luecke / .doku.stille</td><td>aktiv true/false, für Alarm-Workflows</td></tr>
+          <tr><td class="mono">recorder.&lt;welle&gt;.status</td><td>alle 10 s</td></tr>
+          <tr><td class="mono">cmd.recorder.start / .stop</td><td>Request/Reply: { welle, eingang, regel, name, dauer_s, vorlauf_s } bzw. { id }</td></tr>
+          <tr><td class="mono">n8n.&lt;welle&gt;.recorder.erledigt / .fehlgeschlagen</td><td>Rückmeldung über n8n-bus: { id, text, link }</td></tr>
+        </tbody></table></div>
+        <p class="muted" style="margin:10px 0 0">Datei in n8n holen: HTTP Request auf <code>{{$json.data.url}}</code> (Antwort als Datei). In der Samba-Freigabe: <code>{{$json.data.smb}}</code>.</p>
+      </div>
+      <div class="card"><h3>Meldungen</h3><div class="log mono" id="log"></div></div>
+    </div>
+    <div class="card"><h3>Letzte Meldung recorder.&lt;welle&gt;.fertig</h3><pre id="pay">Noch keine in dieser Sitzung.</pre></div>
+  </section>
+</main>
+<div id="dlg"></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const two=n=>String(n).padStart(2,'0');
+const uhr=ms=>{const d=new Date(ms);return two(d.getHours())+':'+two(d.getMinutes())+':'+two(d.getSeconds())};
+const datum=d=>d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate());
+const dur=s=>{s=Math.max(0,Math.round(s||0));return s>=3600?Math.floor(s/3600)+' h '+two(Math.floor(s/60)%60)+' min':s>=60?Math.floor(s/60)+' min '+two(s%60)+' s':s+' s'};
+const gb=b=>(b/1e9).toLocaleString('de-DE',{maximumFractionDigits:b>=1e11?0:1})+' GB';
+const num=(v,d=1)=>v==null?'–':Number(v).toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+const AUSL={trigger:'Trigger',sendeplan:'Sendeplan',zeitplan:'Zeitplan',bus:'Bus-Befehl',manuell:'Manuell',doku:'Aus der Doku'};
+const TAGE=['Mo','Di','Mi','Do','Fr','Sa','So'];
+let ST=null,EIN=[],AUF=[],DOKU={},REG=[],EINST={},sel=null,cursor=null,seit=0,letztFertig=null,regEdit=null,loeschFrage=null;
+let tag=new Date();tag.setHours(12,0,0,0);
+const tag0=()=>{const d=new Date(tag);d.setHours(0,0,0,0);return d.getTime()};
+const tagLen=()=>{const d=new Date(tag0());d.setDate(d.getDate()+1);return d.getTime()-tag0()};
+let zoom=24,mitte=null;
+const fenster=()=>{if(zoom===24)return [tag0(),tag0()+tagLen()];const L=zoom*3600e3;let m=mitte??(istHeute()?Date.now():tag0()+tagLen()/2);let a=Math.max(tag0(),Math.min(tag0()+tagLen()-L,m-L*(istHeute()&&mitte==null?.8:.5)));return [a,a+L]};
+const pct=ms=>{const [a,b]=fenster();return Math.max(0,Math.min(100,(ms-a)/(b-a)*100))};
+const istHeute=()=>datum(tag)===datum(new Date());
+async function api(p,o={}){const r=await fetch(p,{headers:{'Content-Type':'application/json'},...o});let j=null;try{j=await r.json()}catch{}if(!r.ok)throw new Error(j&&j.fehler||('HTTP '+r.status));return j}
+function melden(t,ok){$('#meldung').innerHTML=t?`<div class="${ok?'ok-msg':'err'}">${esc(t)}</div>`:'';if(t)setTimeout(()=>{if($('#meldung').textContent===t)$('#meldung').innerHTML=''},ok?4000:10000)}
+const wellen=()=>[...new Set([...EIN.map(e=>e.welle),...AUF.map(a=>a.welle),...(ST?[ST.welle]:[])])].sort();
+const datUrl=(p,laden)=>'api/datei?pfad='+encodeURIComponent(p)+(laden?'&laden=1':'');
+const stCls=a=>a.status==='laeuft'||a.status==='geplant'?'laeuft':a.status==='fehler'||a.n8n_status==='fehlgeschlagen'?'fehler':a.n8n_status==='wartet'?'warte':'';
+function stPill(a){if(a.status==='laeuft')return '<span class="pill rec">nimmt auf</span>';if(a.status==='geplant')return '<span class="pill mut">geplant</span>';if(a.status==='fehler')return '<span class="pill bad">Fehler</span>';return '<span class="pill">fertig</span>'}
+function n8nPill(a){if(!a.n8n)return '<span class="muted">aus</span>';if(a.status!=='fertig')return '<span class="muted">wartet auf Datei</span>';return a.n8n_status==='erledigt'?'<span class="pill">erledigt</span>':a.n8n_status==='fehlgeschlagen'?'<span class="pill bad">Fehler</span>':'<span class="pill warn">läuft</span>'}
+
+function kopf(){
+  if(!ST)return;
+  const p=[];
+  const dk=ST.doku||[];
+  p.push(dk.length?`<span class="pill${dk.some(d=>d.luecke)?' bad':dk.some(d=>d.stille)?' warn':''}">Doku läuft, ${dk.length} Welle${dk.length===1?'':'n'}${dk.some(d=>d.luecke)?', Lücke':dk.some(d=>d.stille)?', Stille':''}</span>`:'<span class="pill warn">keine Doku</span>');
+  if(ST.laufend)p.push(`<span class="pill rec">${ST.laufend} Mitschnitt${ST.laufend===1?'':'e'} läuft</span>`);
+  if(ST.n8n_fehler)p.push(`<span class="pill bad">${ST.n8n_fehler} n8n-Fehler heute</span>`);else if(ST.n8n_wartet)p.push(`<span class="pill warn">${ST.n8n_wartet} bei n8n in Arbeit</span>`);
+  if(!ST.bus.verbunden)p.push('<span class="pill bad">Bus getrennt</span>');
+  if(ST.multicast&&ST.multicast.fehler)p.push('<span class="pill warn">Multicast-Verwaltung nicht erreichbar</span>');
+  p.push(`<span class="pill mut">${ST.empfangen} von ${ST.eingaenge} Eingängen empfangen</span>`);
+  $('#pills').innerHTML=p.join(' ');
+  const s=ST.speicher||{},b=s.belegt||{},g=s.gesamt||1;
+  const bd=b.doku||0,bm=(b.mitschnitte||0)+(b.ausschnitte||0);
+  $('#spOrt').textContent='Speicher /srv/dabis/audio/recorder';
+  $('#spFrei').textContent=s.gesamt?gb(s.frei)+' frei':'';
+  const tageDoku=EINST.doku_tage?`, Doku ${EINST.doku_tage} Tage`:'';
+  $('#spText').textContent=(bd||bm)?`${gb(bd+bm)} belegt${tageDoku}`:`Platz wird stündlich gezählt${tageDoku}`;
+  $('#spBar').innerHTML=s.gesamt?`<i title="Doku ${gb(bd)}" style="width:${bd/g*100}%;background:var(--doku)"></i><i title="Mitschnitte ${gb(bm)}" style="width:${bm/g*100}%;background:var(--acc)"></i><i title="anderes" style="width:${Math.max(0,(g-s.frei-bd-bm)/g*100)}%;background:#3a4a78"></i>`:'';
+}
+
+function lanes(){
+  $('#tlTitel').textContent=tag.toLocaleDateString('de-DE',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'});
+  const ws=wellen(),jetzt=Date.now();
+  if(!ws.length){$('#lanes').innerHTML='<div></div><div class="empty">Noch keine Eingänge. In der Kreuzschiene eine „Senke Recorder“ anlegen.</div>';return}
+  const [fa,fb]=fenster(),schritt=zoom===24?7200e3:zoom===6?1800e3:300e3;let hs='';for(let t=Math.ceil(fa/schritt)*schritt;t<=fb;t+=schritt){const d=new Date(t);hs+=`<span style="left:${pct(t)}%">${zoom===24?two(d.getHours()):two(d.getHours())+':'+two(d.getMinutes())}</span>`}
+  let h='<div></div><div class="hours">'+hs+'</div>';
+  const now=istHeute()?`<i class="now" style="left:${pct(jetzt)}%"></i>`:'';
+  for(const w of ws){
+    const ab=DOKU[w]||[];
+    let d='';
+    for(const a of ab){const b=a.laeuft?Math.min(jetzt,a.ende_ms):a.bis_ms;const av=a.start_ms||a.von_ms;d+=`<button class="seg ${sel&&sel.k==='doku'&&sel.pfad===a.pfad?'sel':''}" data-doku="${esc(a.pfad)}" data-w="${esc(w)}" style="left:${pct(av)}%;width:${pct(b)-pct(av)}%" title="${esc(uhr(av).slice(0,5))}"></button>`;
+      for(const l of a.luecken||[])d+=`<i class="gap" style="left:${pct(l.von_ms)}%;width:${pct(l.bis_ms||jetzt)-pct(l.von_ms)}%" title="Lücke ${esc(l.von)}"></i>`;
+      for(const l of a.stille||[])d+=`<i class="sil" style="left:${pct(l.von_ms)}%;width:${pct(l.bis_ms||jetzt)-pct(l.von_ms)}%" title="Stille ${esc(l.von)}"></i>`}
+    const cur=cursor&&cursor.w===w?`<i class="cur" style="left:${pct(cursor.t)}%"></i>`:'';
+    const m=AUF.filter(a=>a.welle===w).map(a=>{const b=a.bis_ms&&a.status!=='laeuft'?a.bis_ms:Math.max(jetzt,a.von_ms+1000);return `<button class="blk ${stCls(a)} ${sel&&sel.k==='rec'&&sel.id===a.id?'sel':''}" data-rec="${esc(a.id)}" style="left:${pct(a.von_ms)}%;width:${Math.max(.15,pct(b)-pct(a.von_ms))}%" title="${esc(a.name)}">${esc(a.name)}</button>`}).join('');
+    const dokuEin=EIN.find(e=>e.welle===w&&e.doku);
+    h+=`<div class="lab"><b>${esc(w)}</b>Doku${dokuEin?'':' <span style="color:var(--warn)">(kein Eingang)</span>'}</div><div class="lane doku"><div class="grid-h"></div>${d}${now}${cur}</div>`;
+    h+=`<div class="lab">Mitschnitte</div><div class="lane"><div class="grid-h"></div>${m}${now}${cur}</div>`;
+  }
+  $('#lanes').innerHTML=h;
+  const fw=$('#fW'),v=fw.value;fw.innerHTML=ws.map(w=>`<option${w===v?' selected':''}>${esc(w)}</option>`).join('');
+}
+
+function wave(seed){let x=seed%233280||7,h='';for(let i=0;i<48;i++){x=(x*9301+49297)%233280;h+=`<i style="height:${Math.round(30+60*x/233280)}%"></i>`}return h}
+function player(p,titel){return `<audio controls preload="none" src="${datUrl(p)}"></audio><div class="row-btn"><a class="btn sm" href="${datUrl(p,1)}">Herunterladen</a><span class="muted mono" style="font-size:12px;align-self:center;overflow-wrap:anywhere">${esc(titel||'')}</span></div>`}
+
+function insp(){
+  const el=$('#insp');
+  if(!sel){el.innerHTML='<p class="muted" style="margin:0">Nichts ausgewählt. Auf einen Doku-Abschnitt oder einen Mitschnitt klicken.</p>';return}
+  if(sel.k==='find'){const r=sel.res,a=r.abschnitt,t=r.titel;
+    el.innerHTML=`<div><div class="muted">${esc(sel.w)} um ${esc(uhr(sel.t))}</div><div class="ttl">${t&&t.titel?esc((t.interpret?t.interpret+' – ':'')+t.titel):'Kein Titel im Index'}</div><div class="sub">${t?'<span class="tag">seit '+esc(t.uhr)+'</span>':''}<span class="tag">Titel-Index</span></div></div>
+     <dl class="kv"><dt>Doku-Datei</dt><dd class="mono">${esc(a.datei)}</dd><dt>Position</dt><dd class="mono">${dur(r.ab_s)} in der Datei</dd></dl>
+     ${a.laeuft?'<p class="muted" style="margin:0">Dieser Abschnitt läuft noch. Anhören geht, sobald er abgeschlossen ist.</p>':`<audio controls preload="metadata" id="aud" src="${datUrl(a.pfad)}#t=${Math.max(0,Math.floor(r.ab_s))}"></audio>`}
+     <div class="row-btn"><button class="btn sm" data-aus="${esc(sel.w)}|${sel.t-300000}|${sel.t+300000}">Ausschnitt ±5 min …</button></div>`;return}
+  if(sel.k==='doku'){const a=(DOKU[sel.w]||[]).find(x=>x.pfad===sel.pfad);if(!a){sel=null;return insp()}
+    const b=a.laeuft?Date.now():a.bis_ms;
+    el.innerHTML=`<div><div class="muted">Programmdoku ${esc(a.welle)} · Eingang ${esc(a.eingang)}</div><div class="ttl">${uhr(a.start_ms||a.von_ms).slice(0,a.start_ms&&a.start_ms!==a.von_ms?8:5)} bis ${uhr(Math.min(b,a.ende_ms)).slice(0,5)}${a.laeuft?' <span class="pill rec">läuft</span>':''}</div>
+     <div class="sub">${(a.luecken||[]).length?a.luecken.map(l=>`<span class="pill bad">Lücke ${esc(l.von)}${l.dauer_s?', '+num(l.dauer_s,0)+' s':''}</span>`).join(''):'<span class="pill">lückenlos</span>'}${(a.stille||[]).map(l=>`<span class="pill warn">Stille ${esc(l.von)}</span>`).join('')}<span class="tag">${esc(a.format)} ${esc(a.kbps)}</span><span class="tag">${num((a.groesse||0)/1e6,1)} MB</span>${a.geschuetzt?'<span class="tag" style="color:#fff">geschützt</span>':''}</div></div>
+     ${a.laeuft?'<p class="muted" style="margin:0">Läuft noch, Anhören nach Abschluss des Abschnitts.</p>':a.vorhanden?player(a.pfad,a.datei):'<p class="muted">Audiodatei fehlt.</p>'}
+     <dl class="kv"><dt>Lautheit</dt><dd class="mono">${a.lufs_i!=null?num(a.lufs_i)+' LUFS':'–'} · TP ${a.tp_max!=null?num(a.tp_max)+' dBTP':'–'}</dd><dt>Titel</dt><dd>${(a.titel||[]).length?a.titel.map(t=>`<span class="mono muted">${esc((t.uhr||'').slice(0,5))}</span> ${esc((t.interpret?t.interpret+' – ':'')+(t.titel||''))}`).join('<br>'):'<span class="muted">keine (Playout meldet nownext?)</span>'}</dd>${(a.trigger||[]).length?`<dt>Trigger</dt><dd>${a.trigger.map(t=>`<span class="mono muted">${esc(t.uhr.slice(0,5))}</span> ${esc(t.befehl??'')} ${esc(t.name??'')}`).join('<br>')}</dd>`:''}</dl>
+     <div class="row-btn"><button class="btn sm" data-aus="${esc(a.welle)}|${a.start_ms||a.von_ms}|${Math.min(b,a.ende_ms)}">Ausschnitt schneiden …</button>${a.laeuft?'':`<button class="btn sm" data-schutz="${esc(a.pfad)}" data-an="${a.geschuetzt?0:1}">${a.geschuetzt?'Schutz aufheben':'Vor Löschung schützen'}</button>`}</div>`;return}
+  const a=AUF.find(x=>x.id===sel.id);if(!a){sel=null;return insp()}
+  const run=a.status==='laeuft'||a.status==='geplant',d=a.dabis||{};
+  el.innerHTML=`<div><div class="muted">Mitschnitt ${esc(a.welle)} · Eingang ${esc(a.eingang)}</div><div class="ttl" id="iName">${esc(a.name)}</div><div class="sub">${stPill(a)}<span class="tag">${uhr(a.von_ms)}–${run?'jetzt':uhr(a.bis_ms)}</span><span class="tag">${dur(a.dauer_s)}</span>${a.geschuetzt?'<span class="tag" style="color:#fff">geschützt</span>':''}</div></div>
+   ${a.status==='fertig'?player(a.datei,a.smb):`<div class="wave m">${wave(a.von_ms)}</div>`}
+   <dl class="kv"><dt>Auslöser</dt><dd>${esc(AUSL[(a.ausloeser||{}).art]||'–')}${a.regel_name?' · '+esc(a.regel_name):''}${(a.ausloeser||{}).wer?' · '+esc(a.ausloeser.wer):''}</dd><dt>Format</dt><dd>${esc(a.format)}${a.format==='mp3'||a.format==='opus'?' '+esc(a.kbps)+' kbit/s':''}${a.vorlauf_s?' · Vorlauf '+num(a.vorlauf_s,0)+' s':''}</dd>
+   ${a.lufs_i!=null||a.tp_max!=null?`<dt>Lautheit</dt><dd class="mono">${num(a.lufs_i)} LUFS · TP ${num(a.tp_max)} dBTP</dd>`:''}<dt>Datei</dt><dd class="mono">${esc(a.datei)}</dd>${d.sendeelement?`<dt>DABiS</dt><dd class="mono">Element ${esc(d.sendeelement)}${d.sendung?' · Sendung '+esc(d.sendung):''}</dd>`:''}${a.fehler?`<dt>Fehler</dt><dd style="color:var(--bad)">${esc(a.fehler)}</dd>`:''}</dl>
+   <div class="flow">
+    <div class="node ${run?'run':a.status==='fehler'?'bad':'ok'}"><span><b>Recorder</b> ${a.status==='geplant'?'wartet auf Beginn':run?'nimmt auf':a.status==='fehler'?'Fehler':'Datei geschlossen'}</span><small>${run?'REC':a.bis_ms?uhr(a.bis_ms):''}</small></div>
+    ${a.n8n?`<div class="arrow ${a.status==='fertig'?'':'dead'}"></div><div class="node"><span>recorder.${esc(a.welle)}.fertig</span><small>${a.status==='fertig'?'gesendet':'—'}</small></div><div class="arrow ${a.status==='fertig'?'':'dead'}"></div>
+    <div class="node ${a.n8n_status==='erledigt'?'ok':a.n8n_status==='fehlgeschlagen'?'bad':a.status==='fertig'?'run':''}"><span>n8n-Workflow</span><small>${a.status!=='fertig'?'wartet':a.n8n_status==='erledigt'?'erledigt':a.n8n_status==='fehlgeschlagen'?'Fehler':'läuft'}</small></div>
+    ${a.n8n_text||a.n8n_link?`<div class="muted" style="padding-left:10px">${esc(a.n8n_text||'')}${a.n8n_link?` <a class="n8n-a" href="${esc(a.n8n_link)}" target="_blank" rel="noopener">${esc(a.n8n_link)}</a>`:''}</div>`:''}`:'<div class="muted">Nicht an n8n gemeldet.</div>'}
+   </div>
+   <div class="row-btn">${run?`<button class="btn sm pri" data-stop="${esc(a.id)}">Aufnahme beenden</button>`:''}${a.status==='fertig'?`<button class="btn sm" data-n8n="${esc(a.id)}">${a.n8n?'An n8n erneut senden':'An n8n senden'}</button>`:''}<button class="btn sm" data-umb="${esc(a.id)}">Umbenennen</button>${run?'':`<button class="btn sm" data-gs="${esc(a.id)}">${a.geschuetzt?'Schutz aufheben':'Schützen'}</button><button class="btn sm" data-del="${esc(a.id)}">${loeschFrage===a.id?'Wirklich löschen?':'Löschen'}</button>`}</div>`;
+}
+
+function tabelle(){
+  $('#aTag').textContent=tag.toLocaleDateString('de-DE');
+  const l=[...AUF].sort((a,b)=>a.von_ms-b.von_ms);
+  $('#aLeer').hidden=!!l.length;
+  $('#aRows').innerHTML=l.map(a=>`<tr class="pick ${sel&&sel.id===a.id?'on':''}" data-rec="${esc(a.id)}"><td><b>${esc(a.name)}</b></td><td>${esc(a.welle)}</td><td class="mono" style="white-space:nowrap">${uhr(a.von_ms)}–${a.status==='laeuft'||a.status==='geplant'?'…':uhr(a.bis_ms)}</td><td class="n">${dur(a.dauer_s)}</td><td>${esc(AUSL[(a.ausloeser||{}).art]||'–')}${a.regel_name?' · '+esc(a.regel_name):''}</td><td><span class="tag">${esc(a.format)}</span></td><td>${stPill(a)}</td><td>${n8nPill(a)}</td></tr>`).join('');
+}
+
+function eingaenge(){
+  $('#eDokuName').textContent=EINST.doku_eingang||'doku';
+  $('#eLeer').hidden=!!EIN.length;
+  $('#eRows').innerHTML=EIN.map(e=>{const p=e.pegel_dbfs;return `<tr><td><b class="mono">${esc(e.name)}</b>${e.doku?' <span class="tag">Doku</span>':''}${e.titel?`<div class="muted">${esc(e.titel)}</div>`:''}</td><td>${esc(e.welle)}</td><td class="mono" style="white-space:nowrap">${esc(e.adresse)}<div class="muted" style="font-size:12px">${esc(e.herkunft==='fest'?'fest (EINGAENGE)':e.multicast_name)}</div></td>
+    <td class="mono" style="white-space:nowrap"><span class="meter"><i style="width:${p==null?0:Math.max(0,Math.min(100,100+p*1.67))}%"></i></span>${p==null?'−∞':num(p)} dBFS</td>
+    <td>${[e.doku?'Programmdoku':null,...e.regeln].filter(Boolean).map(esc).join(', ')||'<span class="muted">noch nichts</span>'}${e.laufend?` · <b>${e.laufend} läuft</b>`:''}</td>
+    <td>${e.fehler?`<span class="pill bad" title="${esc(e.fehler)}">Fehler</span>`:e.verschwunden?'<span class="pill warn">nicht mehr in der Kreuzschiene</span>':e.empfaengt?'<span class="pill">empfängt</span>':'<span class="pill bad">keine Pakete</span>'}</td></tr>`}).join('');
+}
+
+function dokuTab(){
+  const c=EINST;
+  $('#dEinst').innerHTML=`<dt>Eingang</dt><dd class="mono">${esc(c.doku_eingang)}</dd><dt>Format</dt><dd>${esc(c.doku_format)} ${esc(c.doku_kbps)} kbit/s</dd><dt>Dateilänge</dt><dd>${esc(c.doku_minuten)} Minuten</dd><dt>Aufbewahren</dt><dd>${esc(c.doku_tage)} Tage</dd><dt>Stille</dt><dd>unter ${num(c.stille_dbfs,0)} dBFS für ${num(c.stille_s,0)} s</dd><dt>Lücke</dt><dd>${num(c.luecke_s,0)} s ohne RTP-Pakete</dd><dt>Vorlauf-Puffer</dt><dd>${esc(c.puffer_s)} s je Eingang</dd>`;
+  const d=(ST&&ST.doku)||[];
+  $('#dLauf').innerHTML=d.length?d.map(x=>`<div class="node" style="margin-bottom:6px"><span><b>${esc(x.welle)}</b> · ${esc(x.eingang)} ${x.luecke?'<span class="pill bad">Lücke</span>':x.stille?'<span class="pill warn">Stille</span>':'<span class="pill">läuft</span>'}</span><small>${esc((x.datei||'').split('/').pop())}</small></div>`).join(''):'<p class="empty">Keine Doku. Ein Eingang mit dem Namen „'+esc(c.doku_eingang||'doku')+'“ fehlt.</p>';
+  const s=c.smb_basis||'\\\\dabiscloud\\audio\\recorder',w=(ST&&ST.welle)||'welle1';
+  $('#dAblage').textContent=`${s}\\\n  doku\\${w}\\JJJJ\\MM\\TT\\${w}_JJJJ-MM-TT_HH-MM.${c.doku_format==='mp3'?'mp3':c.doku_format==='opus'?'opus':c.doku_format}   + .json (Titel, Trigger, Lücken, Stille, Lautheit)\n  mitschnitte\\${w}\\JJJJ-MM-TT\\<datum>_<zeit>_<regel>_<name>.wav\n  ausschnitte\\${w}_JJJJ-MM-TT_HHMMSS-HHMMSS.mp3`;
+}
+
+function regeln(){
+  const art={trigger:'TRG',sendeplan:'PLN',zeitplan:'ZP',bus:'BUS',manuell:'MAN'};
+  const besch=r=>{const w=r.welle||'alle Wellen',e='Eingang '+r.eingang;
+    if(r.art==='trigger')return `${w} · Trigger ${r.start}${r.stopp?' startet, '+r.stopp+' stoppt':''} · ${e}`;
+    if(r.art==='sendeplan')return `${w} · Sendeplan fällig n8n:${r.schluessel} · Elementdauer · ${e}`;
+    if(r.art==='zeitplan')return `${w} · ${(r.tage||[]).map(t=>TAGE[t-1]).join(', ')} ${r.von}–${r.bis} · ${e}`;
+    if(r.art==='bus')return `${w} · cmd.recorder.start mit regel "${r.id}" · ${e}`;return `${w} · nur von Hand · ${e}`};
+  $('#rList').innerHTML=REG.length?REG.map((r,i)=>`<div class="rule ${r.aktiv?'':'off'}"><span class="ic">${art[r.art]||'?'}</span><div><b>${esc(r.name)}</b> ${r.aktiv?'':'<span class="pill mut">aus</span>'}<div class="muted">${esc(besch(r))} · ${esc(r.format)}${r.vorlauf_s?' · Vorlauf '+r.vorlauf_s+' s':''}${r.nachlauf_s?' · Nachlauf '+r.nachlauf_s+' s':''}${r.max_min?' · max. '+r.max_min+' min':''}</div></div><div class="row-btn"><span class="tag">${r.n8n?'n8n':'ohne n8n'}</span><button class="btn sm" data-redit="${i}">Bearbeiten</button><button class="btn sm" data-ran="${i}">${r.aktiv?'Ausschalten':'Einschalten'}</button></div></div>`).join(''):'<p class="empty">Keine Regeln.</p>';
+  const ed=$('#rEdit');
+  if(!regEdit){ed.hidden=true;return}
+  ed.hidden=false;const r=regEdit.r,ein=[...new Set(EIN.map(e=>e.name))];
+  if(r.eingang&&!ein.includes(r.eingang))ein.push(r.eingang);
+  const f=(l,k,v,t='text',x='')=>`<label class="fld">${l}<input data-rf="${k}" type="${t}" value="${esc(v??'')}" ${x}></label>`;
+  const s=(l,k,v,o)=>`<label class="fld">${l}<select data-rf="${k}">${o.map(([a,b])=>`<option value="${esc(a)}"${String(a)===String(v)?' selected':''}>${esc(b)}</option>`).join('')}</select></label>`;
+  let h=`<h3>${regEdit.i<0?'Neue Regel':'Regel „'+esc(r.name)+'“ bearbeiten'}</h3><div class="two" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">`;
+  h+=f('Name','name',r.name)+f('Kennung (für Bus und n8n)','id',r.id,'text',regEdit.i<0?'':'readonly');
+  h+=s('Auslöser','art',r.art,[['trigger','Playout-Trigger'],['sendeplan','Sendeplan fällig (n8n:<schlüssel>)'],['zeitplan','Zeitplan'],['bus','Bus-Befehl cmd.recorder.start'],['manuell','nur von Hand']]);
+  h+=s('Welle','welle',r.welle,[['','alle Wellen'],...wellen().map(w=>[w,w])]);
+  h+=s('Recorder-Eingang','eingang',r.eingang,ein.map(e=>[e,e+(EIN.find(x=>x.name===e)?'':' (fehlt)')]));
+  if(r.art==='trigger')h+=f('Start bei (Befehl, Name, drop:ID)','start',r.start,'text','placeholder="1201, Interview Start"')+f('Stopp bei (leer = Höchstdauer)','stopp',r.stopp,'text','placeholder="1202"');
+  if(r.art==='sendeplan')h+=f('Schlüssel aus Zusatzfeld 2','schluessel',r.schluessel,'text','placeholder="mitschnitt"');
+  if(r.art==='zeitplan')h+=f('Von','von',r.von,'time')+f('Bis','bis',r.bis,'time')+`<div class="fld">Tage<div class="tage">${TAGE.map((t,i)=>`<label><input type="checkbox" data-rtag="${i+1}" ${(r.tage||[]).includes(i+1)?'checked':''}>${t}</label>`).join('')}</div></div>`;
+  h+=f('Vorlauf (s, aus dem Puffer)','vorlauf_s',r.vorlauf_s,'number','min="0" max="'+(EINST.puffer_s||120)+'"')+f('Nachlauf (s)','nachlauf_s',r.nachlauf_s,'number','min="0" max="3600"')+f('Höchstdauer (min, 0 = ohne)','max_min',r.max_min,'number','min="0"');
+  h+=s('Format','format',r.format,[['wav','WAV 24 bit 48 kHz'],['flac','FLAC 24 bit'],['mp3','MP3'],['opus','Opus']]);
+  if(r.format==='mp3'||r.format==='opus')h+=f('Bitrate (kbit/s)','kbps',r.kbps,'number','min="32" max="320"');
+  h+=f('Dateiname','dateiname',r.dateiname,'text','placeholder="{datum}_{zeit}_{regel}_{name}"')+f('Aufbewahren (Tage, 0 = bis gelöscht)','aufbewahren_tage',r.aufbewahren_tage,'number','min="0"');
+  h+=`</div><label class="chk"><input type="checkbox" data-rf="n8n" ${r.n8n?'checked':''}> Fertige Datei an n8n melden (recorder.&lt;welle&gt;.fertig)</label><label class="chk"><input type="checkbox" data-rf="aktiv" ${r.aktiv?'checked':''}> Regel aktiv</label>
+   <p class="muted" style="margin:0">Platzhalter im Dateinamen: {datum} {zeit} {welle} {eingang} {regel} {name} {element}</p>
+   <div class="row-btn"><button class="btn pri" id="rSave">Speichern</button><button class="btn" id="rAbbr">Abbrechen</button>${regEdit.i>=0?`<button class="btn" id="rDel">${regEdit.del?'Wirklich löschen?':'Regel löschen'}</button>`:''}</div>`;
+  ed.innerHTML=h;
+}
+const neueRegel=()=>({id:'regel'+(REG.length+1),name:'',aktiv:true,welle:'',eingang:(EIN.find(e=>!e.doku)||EIN[0]||{name:'roh'}).name,art:'trigger',start:'',stopp:'',schluessel:'',tage:[1,2,3,4,5],von:'06:00',bis:'10:00',vorlauf_s:10,nachlauf_s:5,max_min:60,format:'wav',kbps:192,dateiname:'',n8n:true,aufbewahren_tage:365});
+async function regelnSpeichern(liste){await api('api/regeln',{method:'PUT',body:JSON.stringify(liste)});REG=await api('api/regeln');regeln()}
+
+const logs=[];
+function logRender(){$('#log').innerHTML=logs.map(l=>`<div class="lr ${l.c}"><span class="t">${esc(l.t)}</span><span class="s">${esc(l.s)}</span><span class="p">${esc(l.p)}</span></div>`).join('')||'<div class="muted">Noch keine Meldungen.</div>'}
+
+function dialog(h){$('#dlg').innerHTML=h?`<div class="dlg" id="dlgBg"><div role="dialog" aria-modal="true">${h}</div></div>`:'';const i=$('#dlg input,#dlg select');if(i)i.focus()}
+function startDialog(){
+  const ws=wellen();
+  dialog(`<h3>Mitschnitt starten</h3><div class="two"><label class="fld">Welle<select id="sW">${ws.map(w=>`<option>${esc(w)}</option>`).join('')}</select></label><label class="fld">Recorder-Eingang<select id="sE"></select></label></div>
+   <label class="fld">Name<input id="sN" placeholder="z. B. Abendmagazin live"></label>
+   <div class="two"><label class="fld">Vorlauf aus dem Puffer (s)<input id="sV" type="number" min="0" max="${EINST.puffer_s||120}" value="0"></label><label class="fld">Dauer (min, leer = bis Stopp)<input id="sD" type="number" min="1"></label></div>
+   <div class="two"><label class="fld">Format<select id="sF"><option value="wav">WAV 24 bit</option><option value="flac">FLAC 24 bit</option><option value="mp3">MP3 320</option><option value="opus">Opus</option></select></label><label class="chk" style="align-self:end"><input type="checkbox" id="sX" checked> an n8n melden</label></div>
+   <div class="row-btn"><button class="btn pri" id="sGo">Aufnahme starten</button><button class="btn" id="dlgZu">Abbrechen</button></div><div id="sErr"></div>`);
+  const fill=()=>{const w=$('#sW').value;$('#sE').innerHTML=EIN.filter(e=>e.welle===w).map(e=>`<option${e.name==='roh'?' selected':''}>${esc(e.name)}</option>`).join('')||'<option value="">kein Eingang</option>'};fill();$('#sW').onchange=fill;
+  $('#sGo').onclick=async()=>{const d=$('#sD').value;try{const r=await api('api/aufnahmen',{method:'POST',body:JSON.stringify({welle:$('#sW').value,eingang:$('#sE').value,name:$('#sN').value.trim()||'Manuell',vorlauf_s:+$('#sV').value||0,dauer_s:d?+d*60:undefined,format:$('#sF').value,n8n:$('#sX').checked})});dialog('');sel={k:'rec',id:r.id};tag=new Date();tag.setHours(12,0,0,0);$('#dTag').value=datum(tag);await laden(true);melden('Aufnahme läuft.',true)}catch(e){$('#sErr').innerHTML=`<div class="err">${esc(e.message)}</div>`}};
+}
+function ausDialog(w,von,bis){
+  const v=new Date(von),b=new Date(bis);
+  const iso=d=>datum(d)+'T'+uhr(d.getTime());
+  dialog(`<h3>Ausschnitt aus der Doku</h3><p class="muted" style="margin:0">${esc(w)}, aus den Doku-Dateien geschnitten (höchstens 6 Stunden, nur abgeschlossene Abschnitte).</p>
+   <div class="two"><label class="fld">Von<input id="xV" type="datetime-local" step="1" value="${iso(v)}"></label><label class="fld">Bis<input id="xB" type="datetime-local" step="1" value="${iso(b)}"></label></div>
+   <label class="fld">Name<input id="xN" placeholder="leer = Ausschnitt Datum Uhrzeit"></label>
+   <div class="two"><label class="fld">Format<select id="xF"><option value="mp3">MP3 192</option><option value="wav">WAV</option><option value="flac">FLAC</option><option value="opus">Opus</option></select></label><label class="chk" style="align-self:end"><input type="checkbox" id="xM"> als Mitschnitt an n8n melden</label></div>
+   <div class="row-btn"><button class="btn pri" id="xGo">Schneiden</button><button class="btn" id="dlgZu">Schließen</button></div><div id="xErr"></div>`);
+  $('#xGo').onclick=async()=>{$('#xGo').disabled=true;$('#xGo').textContent='Schneide …';try{const r=await api('api/doku/ausschnitt',{method:'POST',body:JSON.stringify({welle:w,von:$('#xV').value,bis:$('#xB').value,name:$('#xN').value.trim(),format:$('#xF').value,mitschnitt:$('#xM').checked})});
+    $('#xErr').innerHTML=`<div class="ok-msg">Fertig: <span class="mono">${esc(r.datei)}</span> (${num(r.groesse/1e6)} MB)<br><span class="mono muted">${esc(r.smb)}</span></div>${player(r.datei,'')}`;if(r.id)laden(true)}catch(e){$('#xErr').innerHTML=`<div class="err">${esc(e.message)}</div>`}$('#xGo').disabled=false;$('#xGo').textContent='Schneiden'};
+}
+function umbDialog(a){dialog(`<h3>Umbenennen</h3><label class="fld">Name<input id="uN" value="${esc(a.name)}"></label><p class="muted" style="margin:0">Ändert den Namen in der Liste, nicht den Dateinamen.</p><div class="row-btn"><button class="btn pri" id="uGo">Speichern</button><button class="btn" id="dlgZu">Abbrechen</button></div>`);
+  $('#uGo').onclick=async()=>{try{await api('api/aufnahmen/'+encodeURIComponent(a.id),{method:'PATCH',body:JSON.stringify({name:$('#uN').value})});dialog('');laden(true)}catch(e){melden(e.message)}}}
+
+let tAuf=0,tDoku=0;
+async function laden(alles){
+  try{
+    const [s,e]=await Promise.all([api('api/status'),api('api/eingaenge')]);ST=s;EIN=e;
+    const jetzt=Date.now();
+    if(alles||jetzt-tAuf>3000){tAuf=jetzt;AUF=(await api('api/aufnahmen?tag='+datum(tag))).aufnahmen}
+    if(alles||jetzt-tDoku>20000){tDoku=jetzt;const ws=wellen();const r=await Promise.all(ws.map(w=>api('api/doku?welle='+encodeURIComponent(w)+'&tag='+datum(tag)).catch(()=>({abschnitte:[]}))));DOKU={};ws.forEach((w,i)=>DOKU[w]=r[i].abschnitte)}
+    const ev=await api('api/ereignisse?seit='+seit);
+    for(const x of ev){seit=Math.max(seit,x.nr);const d=new Date(x.zeit);const typ=x.typ.startsWith('n8n.')||x.typ.startsWith('cmd.')?x.typ.replace(/^(n8n|cmd)\./,'$1.'+x.welle+'.recorder.'):'recorder.'+x.welle+'.'+x.typ;
+      logs.unshift({t:uhr(d.getTime()),s:x.typ.startsWith('cmd.')?'cmd.recorder.'+x.typ.slice(4):typ,p:JSON.stringify(x.daten),c:x.typ==='fehler'||x.typ.endsWith('fehlgeschlagen')||(x.typ.startsWith('doku.')&&x.daten.aktiv)?'al':x.typ==='fertig'||x.typ.endsWith('erledigt')?'ok':''});
+      if(x.typ==='fertig'){letztFertig=x.daten;$('#pay').textContent=JSON.stringify(x.daten,null,2)}}
+    logs.length=Math.min(logs.length,150);if(ev.length)logRender();
+    $('#meldung .err.verb')?.remove();
+  }catch(e){$('#meldung').innerHTML=`<div class="err verb">Recorder nicht erreichbar: ${esc(e.message)}</div>`}
+  kopf();lanes();if(!document.activeElement||!document.activeElement.closest('#insp'))insp();tabelle();eingaenge();dokuTab();
+}
+
+document.addEventListener('click',async e=>{
+  const t=e.target;
+  if(t.id==='dlgZu'||t.id==='dlgBg'){dialog('');return}
+  const r=t.closest('[data-rec]');if(r){sel={k:'rec',id:r.dataset.rec};if(zoom<24&&r.tagName==='TR')mitte=(AUF.find(a=>a.id===sel.id)||{}).von_ms??mitte;loeschFrage=null;insp();lanes();tabelle();return}
+  const d=t.closest('[data-doku]');if(d){sel={k:'doku',w:d.dataset.w,pfad:d.dataset.doku};insp();lanes();return}
+  const z=t.closest('[data-zoom]');if(z){zoom=+z.dataset.zoom;mitte=sel&&sel.k==='rec'?(AUF.find(a=>a.id===sel.id)||{}).von_ms??null:sel&&sel.k==='find'?sel.t:null;document.querySelectorAll('[data-zoom]').forEach(x=>x.classList.toggle('on',x===z));lanes();return}
+  const tb=t.closest('[data-tab]');if(tb){document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===tb));['auf','reg','doku','ein','bus'].forEach(n=>$('#t-'+n).hidden=n!==tb.dataset.tab);try{localStorage.setItem('rec-tab',tb.dataset.tab)}catch{}return}
+  const ax=t.closest('[data-aus]');if(ax){const [w,a,b]=ax.dataset.aus.split('|');ausDialog(w,+a,+b);return}
+  const sc=t.closest('[data-schutz]');if(sc){try{await api('api/doku/schutz',{method:'POST',body:JSON.stringify({pfad:sc.dataset.schutz,an:sc.dataset.an==='1'})});tDoku=0;laden()}catch(er){melden(er.message)}return}
+  const st=t.closest('[data-stop]');if(st){try{await api('api/aufnahmen/'+encodeURIComponent(st.dataset.stop)+'/stop',{method:'POST'});melden('Aufnahme endet nach dem Nachlauf.',true);laden(true)}catch(er){melden(er.message)}return}
+  const n8=t.closest('[data-n8n]');if(n8){try{await api('api/aufnahmen/'+encodeURIComponent(n8.dataset.n8n)+'/n8n',{method:'POST'});melden('An n8n gesendet.',true);laden(true)}catch(er){melden(er.message)}return}
+  const um=t.closest('[data-umb]');if(um){const a=AUF.find(x=>x.id===um.dataset.umb);if(a)umbDialog(a);return}
+  const gs=t.closest('[data-gs]');if(gs){const a=AUF.find(x=>x.id===gs.dataset.gs);try{await api('api/aufnahmen/'+encodeURIComponent(a.id),{method:'PATCH',body:JSON.stringify({geschuetzt:!a.geschuetzt})});laden(true)}catch(er){melden(er.message)}return}
+  const dl=t.closest('[data-del]');if(dl){const id=dl.dataset.del;if(loeschFrage!==id){loeschFrage=id;insp();return}try{await api('api/aufnahmen/'+encodeURIComponent(id),{method:'DELETE'});sel=null;loeschFrage=null;laden(true)}catch(er){melden(er.message)}return}
+  const re=t.closest('[data-redit]');if(re){const i=+re.dataset.redit;regEdit={i,r:JSON.parse(JSON.stringify(REG[i]))};regeln();$('#rEdit').scrollIntoView({behavior:'smooth',block:'nearest'});return}
+  const ra=t.closest('[data-ran]');if(ra){const l=JSON.parse(JSON.stringify(REG));l[+ra.dataset.ran].aktiv=!l[+ra.dataset.ran].aktiv;try{await regelnSpeichern(l)}catch(er){melden(er.message)}return}
+  if(t.id==='rNeu'){regEdit={i:-1,r:neueRegel()};regeln();return}
+  if(t.id==='rAbbr'){regEdit=null;regeln();return}
+  if(t.id==='rDel'){if(!regEdit.del){regEdit.del=true;regeln();return}const l=REG.filter((_,i)=>i!==regEdit.i);try{await regelnSpeichern(l);regEdit=null;regeln()}catch(er){melden(er.message)}return}
+  if(t.id==='rSave'){const l=JSON.parse(JSON.stringify(REG));if(regEdit.i<0)l.push(regEdit.r);else l[regEdit.i]=regEdit.r;try{await regelnSpeichern(l);regEdit=null;regeln();melden('Regeln gespeichert.',true)}catch(er){melden(er.message)}return}
+});
+document.addEventListener('change',e=>{
+  const f=e.target.closest('[data-rf]');if(f&&regEdit){const k=f.dataset.rf,r=regEdit.r;r[k]=f.type==='checkbox'?f.checked:f.type==='number'?(f.value===''?0:+f.value):f.value;if(k==='art'||k==='format')regeln();return}
+  const tg=e.target.closest('[data-rtag]');if(tg&&regEdit){const d=+tg.dataset.rtag,r=regEdit.r;r.tage=tg.checked?[...new Set([...(r.tage||[]),d])].sort():(r.tage||[]).filter(x=>x!==d)}
+});
+document.addEventListener('input',e=>{const f=e.target.closest('[data-rf]');if(f&&regEdit&&f.type!=='checkbox'&&f.tagName==='INPUT'){const r=regEdit.r;r[f.dataset.rf]=f.type==='number'?(f.value===''?0:+f.value):f.value}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#dlg').innerHTML)dialog('')});
+function tagSetzen(d){tag=d;tag.setHours(12,0,0,0);$('#dTag').value=datum(tag);sel=sel&&sel.k==='rec'?sel:null;cursor=null;laden(true)}
+$('#dVor').onclick=()=>{const d=new Date(tag);d.setDate(d.getDate()-1);tagSetzen(d)};
+$('#dNach').onclick=()=>{const d=new Date(tag);d.setDate(d.getDate()+1);tagSetzen(d)};
+$('#dHeute').onclick=()=>tagSetzen(new Date());
+$('#dTag').onchange=()=>{const v=$('#dTag').value;if(v){const [j,m,t]=v.split('-').map(Number);tagSetzen(new Date(j,m-1,t))}};
+$('#bStart').onclick=startDialog;
+$('#bFind').onclick=async()=>{const w=$('#fW').value,z=$('#fT').value||'12:00:00';if(!w)return;try{const r=await api('api/doku/zeitpunkt?welle='+encodeURIComponent(w)+'&zeit='+datum(tag)+'T'+(z.length===5?z+':00':z));const t=new Date(datum(tag)+'T'+(z.length===5?z+':00':z)).getTime();cursor={w,t};sel={k:'find',w,t,res:r};insp();lanes()}catch(e){melden(e.message)}};
+$('#dTag').value=datum(tag);$('#fT').value=uhr(Date.now()-600000);
+try{const t=localStorage.getItem('rec-tab');if(t)document.querySelector(`[data-tab="${t}"]`)?.click()}catch{}
+(async()=>{try{EINST=await api('api/einstellungen');REG=await api('api/regeln')}catch(e){melden(e.message)}regeln();logRender();await laden(true);setInterval(()=>laden(false),2000)})();
+}
+</script>
+</body></html>
