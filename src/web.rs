@@ -129,7 +129,7 @@ pub fn eingaenge_json(sh: &Shared) -> Vec<Value> {
         .map(|e| {
             let p = e.pegel_dbfs.get();
             let genutzt: Vec<String> = regeln.iter().filter(|r| r.eingang == e.name && (r.welle.is_empty() || r.welle == e.welle)).map(|r| r.name.clone()).collect();
-            let doku = e.name == sh.cfg.doku_eingang;
+            let doku = e.name == sh.e().doku_eingang;
             json!({
                 "welle": e.welle, "name": e.name, "titel": *e.titel.lock().unwrap(), "adresse": e.adresse.lock().unwrap().to_string(),
                 "format": *e.format.lock().unwrap(), "herkunft": e.herkunft, "multicast_name": e.mcast_name(),
@@ -158,22 +158,26 @@ pub fn status_json(sh: &Shared) -> Value {
         "version": env!("CARGO_PKG_VERSION"), "welle": sh.cfg.welle,
         "eingaenge": ein.len(), "empfangen": ein.iter().filter(|e| e["empfaengt"] == true).count(),
         "doku": sh.doku.lock().unwrap().values().cloned().collect::<Vec<_>>(),
-        "doku_eingang": sh.cfg.doku_eingang,
+        "doku_eingang": sh.e().doku_eingang,
         "laufend": laufend, "n8n_wartet": n8n_wartet, "n8n_fehler": n8n_fehler, "fehler_heute": fehler_heute,
         "speicher": { "frei": frei, "gesamt": gesamt, "belegt": *sh.belegt.lock().unwrap() },
-        "multicast": { "url": sh.cfg.multicast_url, "fehler": *sh.multicast_fehler.lock().unwrap() },
+        "multicast": { "url": sh.e().multicast(), "fehler": *sh.multicast_fehler.lock().unwrap() },
         "bus": { "verbunden": b.verbunden, "seit": b.seit, "fehler": b.fehler, "gesendet": b.gesendet, "empfangen": b.empfangen },
     })
 }
 
 fn einstellungen(sh: &Shared) -> Value {
     let c = &sh.cfg;
-    json!({
-        "welle": c.welle, "puffer_s": c.puffer_s, "doku_eingang": c.doku_eingang, "doku_format": c.doku_format, "doku_kbps": c.doku_kbps,
-        "doku_minuten": c.doku_minuten, "doku_tage": c.doku_tage, "stille_dbfs": c.stille_dbfs, "stille_s": c.stille_s, "luecke_s": c.luecke_s,
-        "smb_basis": c.smb_basis, "http_basis": c.http_basis, "formate": crate::datei::FORMATE, "arten": regeln::ARTEN,
-        "multicast_url": c.multicast_url, "nats": c.nats_url.is_some(),
-    })
+    let e = sh.e();
+    let mut v = serde_json::to_value(&e).unwrap_or_default();
+    v["welle"] = json!(c.welle);
+    v["formate"] = json!(crate::datei::FORMATE);
+    v["arten"] = json!(regeln::ARTEN);
+    v["nats"] = json!(c.nats_url.is_some());
+    v["vorgaben"] = serde_json::to_value(&c.vorgaben).unwrap_or_default();
+    v["geaendert"] = e.abweichungen(&c.vorgaben);
+    v["laufend"] = json!(sh.laufend.lock().unwrap().len());
+    v
 }
 
 fn body_json(req: &mut Request) -> Result<Value, String> {
@@ -208,7 +212,7 @@ fn aufnahmen_json(sh: &Shared, tag: i64) -> Value {
             let mut v = serde_json::to_value(r).unwrap_or_default();
             v["start_lokal"] = json!(ort(r.von_ms).iso());
             v["laeuft"] = json!(laufend.contains(&r.id));
-            v["smb"] = json!(format!("{}\\{}", sh.cfg.smb_basis, r.datei.replace('/', "\\")));
+            v["smb"] = json!(format!("{}\\{}", sh.e().smb_basis, r.datei.replace('/', "\\")));
             if r.status == "laeuft" {
                 v["dauer_s"] = json!(((unix_ms() - r.von_ms).max(0) as f64 / 1000.0).round());
             }
@@ -237,13 +241,13 @@ fn ausschnitt(sh: &Arc<Shared>, d: &Value, wer: &str) -> Result<Value, String> {
     let name = txt(d.get("name"));
     let titel = if name.is_empty() { format!("Ausschnitt {welle} {} {}–{}", ov.datum(), &ov.uhr()[..5], &ob.uhr()[..5]) } else { name };
     let n = crate::datei::schneiden(&sh.cfg.ffmpeg, &teile, (bis - von) as f64 / 1000.0, &sh.pfad(&rel), &format, kbps, &[("title".into(), titel.clone())])?;
-    let mut out = json!({ "ok": true, "datei": rel, "groesse": n, "smb": format!("{}\\{}", sh.cfg.smb_basis, rel.replace('/', "\\")) });
+    let mut out = json!({ "ok": true, "datei": rel, "groesse": n, "smb": format!("{}\\{}", sh.e().smb_basis, rel.replace('/', "\\")) });
     if d.get("mitschnitt").and_then(|v| v.as_bool()) == Some(true) {
         // als fertiger Mitschnitt eintragen und an n8n melden
         let r = mitschnitt::Aufnahme {
             id: format!("aus_{}", unix_ms()),
             welle: welle.clone(),
-            eingang: sh.cfg.doku_eingang.clone(),
+            eingang: sh.e().doku_eingang.clone(),
             name: titel,
             regel_name: "Aus der Doku".into(),
             ausloeser: json!({ "art": "doku", "wer": wer }),
@@ -261,7 +265,7 @@ fn ausschnitt(sh: &Arc<Shared>, d: &Value, wer: &str) -> Result<Value, String> {
         };
         sh.aufnahmen.lock().unwrap().push(r.clone());
         sh.aufnahmen_speichern();
-        sh.ereignis(&welle, "fertig", mitschnitt::fertig_daten(&sh.cfg, &r));
+        sh.ereignis(&welle, "fertig", mitschnitt::fertig_daten(&sh.e(), &r));
         out["id"] = json!(r.id);
     }
     Ok(out)
@@ -278,6 +282,25 @@ fn route(sh: &Arc<Shared>, req: &mut Request) -> Antwort {
         (Method::Get, ["health"]) => j(200, json!({ "ok": true })),
         (Method::Get, ["api", "status"]) => j(200, status_json(sh)),
         (Method::Get, ["api", "einstellungen"]) => j(200, einstellungen(sh)),
+        // Teiländerung, null = zurück auf die Vorgabe aus recorder.env
+        (Method::Put, ["api", "einstellungen"]) => {
+            let d = match body_json(req) { Ok(d) => d, Err(e) => return fehler(400, e) };
+            match sh.einstellungen_setzen(&d) {
+                Ok(_) => {
+                    let w = wer(req);
+                    crate::log!("Einstellungen geändert{}: {d}", if w.is_empty() { String::new() } else { format!(" von {w}") });
+                    j(200, einstellungen(sh))
+                }
+                Err(e) => fehler(400, e),
+            }
+        }
+        // Neustart (Docker startet den Dienst neu): laufende Mitschnitte werden abgeschlossen
+        (Method::Post, ["api", "neustart"]) => {
+            let w = wer(req);
+            crate::log!("Neustart angefordert{}", if w.is_empty() { String::new() } else { format!(" von {w}") });
+            crate::STOP.store(true, std::sync::atomic::Ordering::Relaxed);
+            j(200, json!({ "ok": true }))
+        }
         (Method::Get, ["api", "eingaenge"]) => j(200, json!(eingaenge_json(sh))),
         (Method::Get, ["api", "ereignisse"]) => j(200, json!(sh.ereignisse_seit(q(&qs, "seit").and_then(|s| s.parse().ok()).unwrap_or(0)))),
         (Method::Get, ["api", "aufnahmen"]) => j(200, aufnahmen_json(sh, tag_ms(q(&qs, "tag")))),

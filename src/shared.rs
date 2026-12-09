@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::mpsc::Sender;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 #[derive(Default, Clone)]
 pub struct BusStatus {
@@ -30,6 +30,8 @@ pub struct Notiz {
 
 pub struct Shared {
     pub cfg: crate::config::Config,
+    /// im Betrieb einstellbar (Vorgaben aus der Umgebung + einstellungen.json)
+    einst: RwLock<crate::config::Einstellungen>,
     pub stop: AtomicBool,
     pub bus: Mutex<BusStatus>,
     /// ausgehend: (Welle, Typ, Daten) → recorder.<welle>.<typ>
@@ -54,6 +56,7 @@ pub struct Shared {
 impl Shared {
     pub fn new(cfg: crate::config::Config) -> Shared {
         Shared {
+            einst: RwLock::new(cfg.vorgaben.clone()),
             cfg,
             stop: AtomicBool::new(false),
             bus: Mutex::new(BusStatus::default()),
@@ -137,6 +140,43 @@ impl Shared {
         let a = self.aufnahmen.lock().unwrap().clone();
         json_speichern(&self.pfad("aufnahmen.json"), &serde_json::to_value(a).unwrap_or_default());
     }
+    /// aktuelle Einstellungen (Kopie)
+    pub fn e(&self) -> crate::config::Einstellungen {
+        self.einst.read().unwrap().clone()
+    }
+
+    /// gespeicherte Abweichungen laden (beim Start). Ungültiges bleibt bei der Vorgabe.
+    pub fn einstellungen_laden(&self) {
+        let Some(v) = json_laden::<Value>(&self.pfad("einstellungen.json")) else { return };
+        match self.cfg.vorgaben.mit(&v) {
+            Ok(e) => *self.einst.write().unwrap() = e,
+            Err(f) => crate::log!("einstellungen.json nicht übernommen ({f}), es gelten die Vorgaben aus recorder.env"),
+        }
+    }
+
+    /// Änderung aus der Oberfläche: prüfen, übernehmen, Abweichungen speichern. `null` = Vorgabe.
+    pub fn einstellungen_setzen(&self, aenderung: &Value) -> Result<crate::config::Einstellungen, String> {
+        let akt = self.e();
+        let mut a = aenderung.clone();
+        // null = zurück auf die Vorgabe aus recorder.env
+        let vorgabe = serde_json::to_value(&self.cfg.vorgaben).unwrap_or_default();
+        if let Some(o) = a.as_object_mut() {
+            for (k, v) in o.iter_mut() {
+                if v.is_null() {
+                    *v = vorgabe.get(k).cloned().unwrap_or(Value::Null);
+                }
+            }
+        }
+        let neu = akt.mit(&a)?;
+        json_speichern(&self.pfad("einstellungen.json"), &neu.abweichungen(&self.cfg.vorgaben));
+        *self.einst.write().unwrap() = neu.clone();
+        for e in self.eingaenge.lock().unwrap().values() {
+            e.luecke_s.set(neu.luecke_s);
+        }
+        self.suchen.store(true, Relaxed);
+        Ok(neu)
+    }
+
     pub fn regeln_speichern(&self) {
         let r = self.regeln.lock().unwrap().clone();
         json_speichern(&self.pfad("regeln.json"), &serde_json::to_value(r).unwrap_or_default());

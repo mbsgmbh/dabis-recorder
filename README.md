@@ -50,9 +50,16 @@ ausschnitte/<welle>_JJJJ-MM-TT_HHMMSS-HHMMSS.mp3
 aufnahmen.json, regeln.json
 ```
 
-Doku älter als `DOKU_TAGE` wird stündlich gelöscht; geschützte Abschnitte (`<datei>.schutz`) bleiben.
+Doku älter als `DOKU_TAGE` wird stündlich gelöscht (0 = nie); geschützte Abschnitte (`<datei>.schutz`) bleiben.
 
-## Einstellungen (Umgebung)
+## Einstellungen
+
+Oberfläche → **Einstellungen …** (`GET`/`PUT api/einstellungen`): Die Werte aus der Umgebung sind die Vorgaben,
+Abweichungen speichert der Dienst in `einstellungen.json` (`null` = zurück auf die Vorgabe). Alles gilt sofort:
+neue Doku-Qualität oder Dateilänge beginnt eine neue Datei, ein anderer Doku-Eingang beendet die alte Doku und
+startet die neue. Nur der Puffer gilt erst nach einem Neustart (`POST api/neustart`, laufende Mitschnitte
+werden abgeschlossen, Docker startet den Dienst neu). Nur in der Umgebung: `WELLE`, `NATS_URL`, `RTP_IFACE`,
+`WEB_PORT`, `DATEN_DIR`, `FFMPEG`.
 
 | Variable | Standard | |
 |---|---|---|
@@ -68,6 +75,7 @@ Doku älter als `DOKU_TAGE` wird stündlich gelöscht; geschützte Abschnitte (`
 | `DOKU_TAGE` | 92 | Aufbewahrung |
 | `STILLE_DBFS` / `STILLE_S` | −50 / 30 | |
 | `LUECKE_S` | 2 | ohne RTP-Pakete |
+| `STANDARD_FORMAT` / `STANDARD_KBPS` | wav / 192 | für neue Regeln und Mitschnitte von Hand |
 | `HTTP_BASIS` | http://recorder:8096 | Adresse für n8n in `url` |
 | `SMB_BASIS` | \\\\dabiscloud\\audio\\recorder | nur Anzeige und `smb` |
 | `WEB_PORT` | 8096 | |

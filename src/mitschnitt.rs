@@ -311,13 +311,13 @@ fn lauf(sh: Arc<Shared>, id: String, l: Arc<Laufend>) {
                 }
             }) else { return };
             log!("Aufnahme {id} fertig: {} ({:.1} s)", r.datei, r.dauer_s);
-            sh.ereignis(&r.welle, "fertig", fertig_daten(&sh.cfg, &r));
+            sh.ereignis(&r.welle, "fertig", fertig_daten(&sh.e(), &r));
         }
     }
 }
 
 /// Nutzlast von recorder.<welle>.fertig (auch für „An n8n erneut senden“)
-pub fn fertig_daten(cfg: &crate::config::Config, r: &Aufnahme) -> Value {
+pub fn fertig_daten(cfg: &crate::config::Einstellungen, r: &Aufnahme) -> Value {
     let enc: String = r.datei.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_./".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
     json!({
         "id": r.id, "welle": r.welle, "eingang": r.eingang, "name": r.name, "regel": r.regel, "regel_name": r.regel_name,
@@ -360,7 +360,7 @@ pub fn erneut(sh: &Shared, id: &str) -> Result<(), String> {
     if r.status != "fertig" {
         return Err("Aufnahme ist nicht fertig".into());
     }
-    sh.ereignis(&r.welle, "fertig", fertig_daten(&sh.cfg, &r));
+    sh.ereignis(&r.welle, "fertig", fertig_daten(&sh.e(), &r));
     Ok(())
 }
 

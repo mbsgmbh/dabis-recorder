@@ -1,6 +1,6 @@
 [package]
 name = "dabis-recorder"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "DABiS Cloud: Recorder für Programmdokumentation und Mitschnitte (Eingänge aus der Kreuzschiene, Meldungen an n8n)"
 

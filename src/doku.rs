@@ -38,10 +38,10 @@ pub fn tag_ordner(welle: &str, ms: i64) -> String {
     format!("doku/{welle}/{:04}/{:02}/{:02}", o.j, o.mo, o.t)
 }
 
-fn datei_rel(sh: &Shared, welle: &str, beginn: i64) -> String {
+fn datei_rel(sh: &Shared, welle: &str, beginn: i64, format: &str) -> String {
     let o = ort(beginn);
     let basis = format!("{}/{welle}_{}_{:02}-{:02}", tag_ordner(welle, beginn), o.datum(), o.h, o.mi);
-    let ext = endung(&sh.cfg.doku_format);
+    let ext = endung(format);
     // Datei gibt es schon (Neustart im selben Abschnitt, doppelte Stunde im Herbst): _2, _3 …
     let frei = |b: &str| !sh.pfad(&format!("{b}.{ext}")).exists() && !sh.pfad(&format!("{b}.json")).exists() && !crate::datei::part(&sh.pfad(&format!("{b}.{ext}"))).exists();
     if frei(&basis) {
@@ -59,6 +59,8 @@ struct Abschnitt {
     aus: Ausgabe,
     luecken: Vec<(i64, Option<i64>)>,
     stille: Vec<(i64, Option<i64>)>,
+    /// so geöffnet: (Format, kbit/s, Minuten je Datei)
+    art: (String, u32, u32),
 }
 
 impl Abschnitt {
@@ -85,7 +87,7 @@ impl Abschnitt {
         json!({
             "datei": audio, "pfad": self.rel, "welle": e.welle, "eingang": e.name,
             "von": ort(self.beginn).iso(), "von_ms": self.beginn, "start_ms": self.start, "bis_ms": bis, "ende_ms": self.ende, "laeuft": laeuft,
-            "format": sh.cfg.doku_format, "kbps": sh.cfg.doku_kbps,
+            "format": self.art.0, "kbps": self.art.1,
             "titel": titel, "trigger": trigger, "luecken": z(&self.luecken), "stille": z(&self.stille),
             "lufs_i": self.aus.messer.integrated().map(|v| (v * 10.0).round() / 10.0),
             "tp_max": self.aus.messer.tp_max().map(|v| (v * 10.0).round() / 10.0),
@@ -101,16 +103,19 @@ fn titel_json(ms: i64, d: &Value, schon: bool) -> Value {
     json!({ "ms": ms, "uhr": ort(ms).uhr(), "titel": c.get("title"), "interpret": c.get("artist"), "element": c.get("id").or(c.get("elementId")), "typ": c.get("type"), "laeuft_schon": schon })
 }
 
-fn oeffnen(sh: &Shared, e: &Eingang, beginn: i64, start: i64) -> Option<Abschnitt> {
-    let ende = naechster(beginn, sh.cfg.doku_minuten);
-    let rel = datei_rel(sh, &e.welle, beginn);
+fn oeffnen(sh: &Shared, e: &Eingang, start: i64) -> Option<Abschnitt> {
+    let c = sh.e();
+    let art = (c.doku_format.clone(), c.doku_kbps, c.doku_minuten);
+    let beginn = abschnitt_beginn(start, art.2);
+    let ende = naechster(beginn, art.2);
+    let rel = datei_rel(sh, &e.welle, beginn, &art.0);
     let meta = vec![
         ("title".to_string(), format!("Programmdoku {} {}", e.welle, ort(beginn).iso())),
         ("artist".to_string(), format!("DABiS {}", e.welle)),
         ("date".to_string(), ort(beginn).datum()),
     ];
-    match Ausgabe::oeffnen(&sh.cfg.ffmpeg, &sh.pfad(&rel), &sh.cfg.doku_format, sh.cfg.doku_kbps, &meta) {
-        Ok(aus) => Some(Abschnitt { beginn, start: start.max(beginn), ende, rel, aus, luecken: vec![], stille: vec![] }),
+    match Ausgabe::oeffnen(&sh.cfg.ffmpeg, &sh.pfad(&rel), &art.0, art.1, &meta) {
+        Ok(aus) => Some(Abschnitt { beginn, start: start.max(beginn), ende, rel, aus, luecken: vec![], stille: vec![], art }),
         Err(f) => {
             log!("Doku {}: {f}", e.schluessel());
             sh.ereignis(&e.welle, "fehler", json!({ "eingang": e.name, "grund": format!("Doku: {f}") }));
@@ -142,11 +147,14 @@ fn abschliessen(sh: &Shared, e: &Eingang, mut a: Abschnitt) {
 }
 
 pub fn starten(sh: Arc<Shared>, e: Arc<Eingang>) {
+    // gleich eintragen, damit die Eingangssuche keine zweite Doku startet
+    sh.doku.lock().unwrap().insert(e.schluessel(), json!({ "welle": e.welle, "eingang": e.name, "datei": null, "stille": false, "luecke": false }));
     std::thread::Builder::new().name(format!("doku-{}", e.schluessel())).spawn(move || lauf(sh, e)).unwrap();
 }
 
 fn lauf(sh: Arc<Shared>, e: Arc<Eingang>) {
-    log!("Doku {}: beginnt ({} {} kbit/s, {} min je Datei)", e.schluessel(), sh.cfg.doku_format, sh.cfg.doku_kbps, sh.cfg.doku_minuten);
+    let c = sh.e();
+    log!("Doku {}: beginnt ({} {} kbit/s, {} min je Datei)", e.schluessel(), c.doku_format, c.doku_kbps, c.doku_minuten);
     let rate = RATE as i64;
     let mut pos = e.ring.lock().unwrap().ende;
     // Zeit des Rahmens `pos`, läuft mit den geschriebenen Rahmen weiter
@@ -156,8 +164,26 @@ fn lauf(sh: Arc<Shared>, e: Arc<Eingang>) {
     let mut letzte_json = Instant::now();
     let (mut still_seit, mut still_gemeldet): (Option<i64>, bool) = (None, false);
     let mut acc = (0f64, 0usize);
-    let schwelle = 10f64.powf(sh.cfg.stille_dbfs / 10.0);
     while !sh.stop.load(Relaxed) && !e.stop.load(Relaxed) {
+        // Einstellungen gelten sofort: anderer Doku-Eingang beendet diese Doku,
+        // andere Qualität oder Dateilänge beginnt eine neue Datei
+        let c = sh.e();
+        if c.doku_eingang != e.name {
+            log!("Doku {}: Doku-Eingang ist jetzt „{}“", e.schluessel(), c.doku_eingang);
+            break;
+        }
+        if akt.as_ref().map(|a| a.art != (c.doku_format.clone(), c.doku_kbps, c.doku_minuten)).unwrap_or(false) {
+            log!("Doku {}: neue Einstellungen ({} {} kbit/s, {} min), neue Datei", e.schluessel(), c.doku_format, c.doku_kbps, c.doku_minuten);
+            let mut a = akt.take().unwrap();
+            for l in a.luecken.iter_mut().chain(a.stille.iter_mut()) {
+                if l.1.is_none() {
+                    l.1 = Some(t_pos);
+                }
+            }
+            a.ende = t_pos;
+            abschliessen(&sh, &e, a);
+        }
+        let schwelle = 10f64.powf(c.stille_dbfs / 10.0);
         let alt = pos;
         pos = nachlesen(&e, pos, None, &mut buf);
         if pos > alt + (buf.len() / 2) as u64 {
@@ -171,8 +197,7 @@ fn lauf(sh: Arc<Shared>, e: Arc<Eingang>) {
                 if let Some(a) = akt.take() {
                     abschliessen(&sh, &e, a);
                 }
-                let b = abschnitt_beginn(t_pos, sh.cfg.doku_minuten);
-                akt = oeffnen(&sh, &e, b, t_pos);
+                akt = oeffnen(&sh, &e, t_pos);
                 if let (Some(a), Some(s)) = (akt.as_mut(), still_seit.filter(|_| still_gemeldet)) {
                     a.stille.push((s.max(a.beginn), None));
                 }
@@ -196,7 +221,7 @@ fn lauf(sh: Arc<Shared>, e: Arc<Eingang>) {
                     let t = t_pos;
                     match (leise, still_seit) {
                         (true, None) => still_seit = Some(t),
-                        (true, Some(s)) if !still_gemeldet && (t - s) as f64 >= sh.cfg.stille_s * 1000.0 => {
+                        (true, Some(s)) if !still_gemeldet && (t - s) as f64 >= c.stille_s * 1000.0 => {
                             still_gemeldet = true;
                             a.stille.push((s, None));
                             sh.ereignis(&e.welle, "doku.stille", json!({ "eingang": e.name, "aktiv": true, "seit": iso(s) }));
@@ -222,7 +247,7 @@ fn lauf(sh: Arc<Shared>, e: Arc<Eingang>) {
         if let Some(a) = akt.as_mut() {
             let seit = e.luecke_seit.load(Relaxed);
             let offen = a.luecken.last().map(|l| l.1.is_none()).unwrap_or(false);
-            if seit != 0 && !offen && (unix_ms() - seit) as f64 >= sh.cfg.luecke_s * 1000.0 {
+            if seit != 0 && !offen && (unix_ms() - seit) as f64 >= c.luecke_s * 1000.0 {
                 a.luecken.push((seit.max(a.beginn), None));
             } else if seit == 0 && offen {
                 a.luecken.last_mut().unwrap().1 = Some(unix_ms());
@@ -302,9 +327,13 @@ pub fn teile(sh: &Shared, welle: &str, von: i64, bis: i64) -> Vec<(PathBuf, f64)
     out
 }
 
-/// Doku älter als DOKU_TAGE löschen (geschützte Abschnitte bleiben: <datei>.schutz)
+/// Doku älter als DOKU_TAGE löschen (geschützte Abschnitte bleiben: <datei>.schutz). 0 = nie löschen.
 pub fn aufraeumen(sh: &Shared) {
-    let grenze = tagesbeginn(unix_ms() - sh.cfg.doku_tage as i64 * 86_400_000);
+    let tage = sh.e().doku_tage;
+    if tage == 0 {
+        return;
+    }
+    let grenze = tagesbeginn(unix_ms() - tage as i64 * 86_400_000);
     let wurzel = sh.pfad("doku");
     let mut n = 0;
     for w in std::fs::read_dir(&wurzel).into_iter().flatten().flatten() {
@@ -333,7 +362,7 @@ pub fn aufraeumen(sh: &Shared) {
         }
     }
     if n > 0 {
-        log!("Doku: {n} Dateien älter als {} Tage gelöscht", sh.cfg.doku_tage);
+        log!("Doku: {n} Dateien älter als {tage} Tage gelöscht");
     }
 }
 
