@@ -73,7 +73,7 @@ button,input,select{font:inherit;color:inherit}
 pre{background:#060c20;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;line-height:1.5;overflow-x:auto;margin:0;color:#c7d2ea;white-space:pre}
 .fld{display:grid;gap:3px;font-size:13px;color:var(--mut)}
 .fld input,.fld select{background:var(--panel);border:1px solid #2c3d70;border-radius:7px;padding:7px 8px;font-size:15px;color:var(--ink);width:100%}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:start}
 .tabs{display:flex;gap:4px;margin:14px 0 10px;flex-wrap:wrap}
 .tabs button{background:none;border:0;padding:8px 12px;border-radius:7px;cursor:pointer;color:var(--mut);font-weight:600;min-height:40px}
 .tabs button.on{background:var(--card2);color:var(--ink)}
@@ -126,6 +126,9 @@ audio{width:100%;height:36px}
 .empty{color:var(--mut);font-size:14px;padding:18px 4px}
 .dlg{position:fixed;inset:0;background:#0009;display:grid;place-items:center;z-index:20;padding:16px}
 .dlg>div{background:var(--card);border:1px solid #2c3d70;border-radius:14px;padding:18px;width:min(560px,100%);display:grid;gap:12px;max-height:92vh;overflow:auto}
+.dlg h4{font:600 14px "Red Hat Display";margin:6px 0 0;color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.dlg>div.breit{width:min(760px,100%)}
+.fld .vg{font-size:12px;color:var(--warn)}.fld .vg button{background:none;border:0;color:var(--acc);cursor:pointer;padding:0 0 0 6px;font-size:12px;text-decoration:underline}
 .dlg h3{font:600 18px "Red Hat Display";margin:0}
 .row-btn{display:flex;gap:6px;flex-wrap:wrap}
 .chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px}
@@ -155,6 +158,7 @@ audio{width:100%;height:36px}
     <button class="btn pri" id="bStart">Mitschnitt starten …</button>
     <div class="day"><button class="btn sm" id="dVor" aria-label="Tag zurück">‹</button><input type="date" id="dTag" aria-label="Tag"><button class="btn sm" id="dNach" aria-label="Tag vor">›</button><button class="btn sm" id="dHeute">Heute</button></div>
     <span class="hint">Block oder Doku-Abschnitt anklicken zeigt Details und Player.</span>
+    <button class="btn" id="bEinst" style="margin-left:auto">Einstellungen …</button>
   </div>
 
   <div class="work">
@@ -192,7 +196,7 @@ audio{width:100%;height:36px}
   <section class="pane" id="t-doku" hidden>
     <div class="g2">
       <div class="card"><h3>Dauermitschnitt</h3><dl class="kv" id="dEinst"></dl>
-        <p class="muted" style="margin:10px 0 0">Einstellungen in <code>config/recorder.env</code> (DOKU_…), danach Dienst neu starten. Die Aufbewahrungsfrist nach dem zuständigen Landesmediengesetz festlegen. Ältere Abschnitte löscht der Dienst stündlich, geschützte bleiben.</p></div>
+        <p class="muted" style="margin:10px 0 0"><button class="btn sm" data-einst="1">Einstellungen ändern …</button> Änderungen gelten sofort, eine neue Qualität beginnt eine neue Datei. Die Aufbewahrungsfrist nach dem zuständigen Landesmediengesetz festlegen. Ältere Abschnitte löscht der Dienst stündlich, geschützte bleiben.</p></div>
       <div class="card"><h3>Laufende Doku</h3><div id="dLauf"></div></div>
     </div>
     <div class="card"><h3>Ablage (Samba-Freigabe audio)</h3><pre id="dAblage"></pre></div>
@@ -348,7 +352,7 @@ function eingaenge(){
 
 function dokuTab(){
   const c=EINST;
-  $('#dEinst').innerHTML=`<dt>Eingang</dt><dd class="mono">${esc(c.doku_eingang)}</dd><dt>Format</dt><dd>${esc(c.doku_format)} ${esc(c.doku_kbps)} kbit/s</dd><dt>Dateilänge</dt><dd>${esc(c.doku_minuten)} Minuten</dd><dt>Aufbewahren</dt><dd>${esc(c.doku_tage)} Tage</dd><dt>Stille</dt><dd>unter ${num(c.stille_dbfs,0)} dBFS für ${num(c.stille_s,0)} s</dd><dt>Lücke</dt><dd>${num(c.luecke_s,0)} s ohne RTP-Pakete</dd><dt>Vorlauf-Puffer</dt><dd>${esc(c.puffer_s)} s je Eingang</dd>`;
+  $('#dEinst').innerHTML=`<dt>Eingang</dt><dd class="mono">${esc(c.doku_eingang)}</dd><dt>Format</dt><dd>${esc(c.doku_format)} ${esc(c.doku_kbps)} kbit/s</dd><dt>Dateilänge</dt><dd>${esc(c.doku_minuten)} Minuten</dd><dt>Aufbewahren</dt><dd>${c.doku_tage?esc(c.doku_tage)+' Tage':'unbegrenzt'}</dd><dt>Stille</dt><dd>unter ${num(c.stille_dbfs,0)} dBFS für ${num(c.stille_s,0)} s</dd><dt>Lücke</dt><dd>${num(c.luecke_s,0)} s ohne RTP-Pakete</dd><dt>Vorlauf-Puffer</dt><dd>${esc(c.puffer_s)} s je Eingang</dd>`;
   const d=(ST&&ST.doku)||[];
   $('#dLauf').innerHTML=d.length?d.map(x=>`<div class="node" style="margin-bottom:6px"><span><b>${esc(x.welle)}</b> · ${esc(x.eingang)} ${x.luecke?'<span class="pill bad">Lücke</span>':x.stille?'<span class="pill warn">Stille</span>':'<span class="pill">läuft</span>'}</span><small>${esc((x.datei||'').split('/').pop())}</small></div>`).join(''):'<p class="empty">Keine Doku. Ein Eingang mit dem Namen „'+esc(c.doku_eingang||'doku')+'“ fehlt.</p>';
   const s=c.smb_basis||'\\\\dabiscloud\\audio\\recorder',w=(ST&&ST.welle)||'welle1';
@@ -388,7 +392,7 @@ function regeln(){
    <div class="row-btn"><button class="btn pri" id="rSave">Speichern</button><button class="btn" id="rAbbr">Abbrechen</button>${regEdit.i>=0?`<button class="btn" id="rDel">${regEdit.del?'Wirklich löschen?':'Regel löschen'}</button>`:''}</div>`;
   ed.innerHTML=h;
 }
-const neueRegel=()=>({id:'regel'+(REG.length+1),name:'',aktiv:true,welle:'',eingang:(EIN.find(e=>!e.doku)||EIN[0]||{name:'roh'}).name,art:'trigger',start:'',stopp:'',schluessel:'',tage:[1,2,3,4,5],von:'06:00',bis:'10:00',vorlauf_s:10,nachlauf_s:5,max_min:60,format:'wav',kbps:192,dateiname:'',n8n:true,aufbewahren_tage:365,pegel_start_db:-30,pegel_start_ms:500,pegel_stopp_db:-45,pegel_stopp_ms:10000});
+const neueRegel=()=>({id:'regel'+(REG.length+1),name:'',aktiv:true,welle:'',eingang:(EIN.find(e=>!e.doku)||EIN[0]||{name:'roh'}).name,art:'trigger',start:'',stopp:'',schluessel:'',tage:[1,2,3,4,5],von:'06:00',bis:'10:00',vorlauf_s:10,nachlauf_s:5,max_min:60,format:EINST.standard_format||'wav',kbps:EINST.standard_kbps||192,dateiname:'',n8n:true,aufbewahren_tage:365,pegel_start_db:-30,pegel_start_ms:500,pegel_stopp_db:-45,pegel_stopp_ms:10000});
 async function regelnSpeichern(liste){await api('api/regeln',{method:'PUT',body:JSON.stringify(liste)});REG=await api('api/regeln');regeln()}
 
 const logs=[];
@@ -400,10 +404,58 @@ function startDialog(){
   dialog(`<h3>Mitschnitt starten</h3><div class="two"><label class="fld">Welle<select id="sW">${ws.map(w=>`<option>${esc(w)}</option>`).join('')}</select></label><label class="fld">Recorder-Eingang<select id="sE"></select></label></div>
    <label class="fld">Name<input id="sN" placeholder="z. B. Abendmagazin live"></label>
    <div class="two"><label class="fld">Vorlauf aus dem Puffer (s)<input id="sV" type="number" min="0" max="${EINST.puffer_s||120}" value="0"></label><label class="fld">Dauer (min, leer = bis Stopp)<input id="sD" type="number" min="1"></label></div>
-   <div class="two"><label class="fld">Format<select id="sF"><option value="wav">WAV 24 bit</option><option value="flac">FLAC 24 bit</option><option value="mp3">MP3 320</option><option value="opus">Opus</option></select></label><label class="chk" style="align-self:end"><input type="checkbox" id="sX" checked> an n8n melden</label></div>
+   <div class="two"><label class="fld">Format<select id="sF">${FMT.map(([a,b])=>`<option value="${a}"${a===(EINST.standard_format||'wav')?' selected':''}>${b}</option>`).join('')}</select></label><label class="chk" style="align-self:end"><input type="checkbox" id="sX" checked> an n8n melden</label></div>
    <div class="row-btn"><button class="btn pri" id="sGo">Aufnahme starten</button><button class="btn" id="dlgZu">Abbrechen</button></div><div id="sErr"></div>`);
   const fill=()=>{const w=$('#sW').value;$('#sE').innerHTML=EIN.filter(e=>e.welle===w).map(e=>`<option${e.name==='roh'?' selected':''}>${esc(e.name)}</option>`).join('')||'<option value="">kein Eingang</option>'};fill();$('#sW').onchange=fill;
-  $('#sGo').onclick=async()=>{const d=$('#sD').value;try{const r=await api('api/aufnahmen',{method:'POST',body:JSON.stringify({welle:$('#sW').value,eingang:$('#sE').value,name:$('#sN').value.trim()||'Manuell',vorlauf_s:+$('#sV').value||0,dauer_s:d?+d*60:undefined,format:$('#sF').value,n8n:$('#sX').checked})});dialog('');sel={k:'rec',id:r.id};tag=new Date();tag.setHours(12,0,0,0);$('#dTag').value=datum(tag);await laden(true);melden('Aufnahme läuft.',true)}catch(e){$('#sErr').innerHTML=`<div class="err">${esc(e.message)}</div>`}};
+  $('#sGo').onclick=async()=>{const d=$('#sD').value;try{const r=await api('api/aufnahmen',{method:'POST',body:JSON.stringify({welle:$('#sW').value,eingang:$('#sE').value,name:$('#sN').value.trim()||'Manuell',vorlauf_s:+$('#sV').value||0,dauer_s:d?+d*60:undefined,format:$('#sF').value,kbps:EINST.standard_kbps,n8n:$('#sX').checked})});dialog('');sel={k:'rec',id:r.id};tag=new Date();tag.setHours(12,0,0,0);$('#dTag').value=datum(tag);await laden(true);melden('Aufnahme läuft.',true)}catch(e){$('#sErr').innerHTML=`<div class="err">${esc(e.message)}</div>`}};
+}
+const FMT=[['wav','WAV 24 bit 48 kHz'],['flac','FLAC 24 bit'],['mp3','MP3'],['opus','Opus']];
+const MINUTEN=[5,10,15,20,30,60,120,180,240,360,720,1440];
+let einstNeu=null,neustartFrage=false;
+function einstDialog(){
+  const c=einstNeu,v=EINST.vorgaben||{};
+  const vg=k=>JSON.stringify(c[k])!==JSON.stringify(v[k])?`<span class="vg">geändert, Vorgabe aus recorder.env: ${esc(v[k]===''?'leer':v[k])}<button data-ezur="${k}">zurücksetzen</button></span>`:'';
+  const f=(l,k,t='text',x='')=>`<label class="fld">${l}<input data-ef="${k}" type="${t}" value="${esc(c[k]??'')}" ${x}>${vg(k)}</label>`;
+  const s=(l,k,o)=>`<label class="fld">${l}<select data-ef="${k}">${o.map(([a,b])=>`<option value="${esc(a)}"${String(a)===String(c[k])?' selected':''}>${esc(b)}</option>`).join('')}</select>${vg(k)}</label>`;
+  const kb=k=>['mp3','opus'].includes(c[k==='doku_kbps'?'doku_format':'standard_format']);
+  const lf=EINST.laufend||0;
+  dialog(`<h3>Einstellungen</h3>
+   <p class="muted" style="margin:0">Gespeichert in <span class="mono">einstellungen.json</span> und vor den Werten aus <span class="mono">config/recorder.env</span>. Gilt sofort, außer beim Puffer.</p>
+   <h4>Programmdoku</h4><div class="two">
+    ${f('Doku-Eingang (Name der Senke Recorder)','doku_eingang')}
+    ${s('Format','doku_format',FMT)}
+    ${kb('doku_kbps')?f('Bitrate (kbit/s)','doku_kbps','number','min="32" max="512" step="8"'):'<span></span>'}
+    ${s('Dateilänge','doku_minuten',MINUTEN.map(m=>[m,m<60?m+' Minuten':m===60?'1 Stunde':m/60+' Stunden']))}
+    ${f('Aufbewahren (Tage, 0 = unbegrenzt)','doku_tage','number','min="0" max="3650"')}
+   </div>
+   <h4>Meldungen</h4><div class="two">
+    ${f('Stille unter (dBFS)','stille_dbfs','number','min="-90" max="0" step="1"')}
+    ${f('Stille melden nach (s)','stille_s','number','min="1" max="3600"')}
+    ${f('Lücke melden nach (s ohne RTP-Pakete)','luecke_s','number','min="0.5" max="600" step="0.5"')}
+   </div>
+   <h4>Mitschnitte</h4><div class="two">
+    ${s('Format für neue Regeln und Mitschnitte von Hand','standard_format',FMT)}
+    ${kb('standard_kbps')?f('Bitrate (kbit/s)','standard_kbps','number','min="32" max="512" step="8"'):'<span></span>'}
+    ${f('Vorlauf-Puffer je Eingang (s, gilt nach Neustart)','puffer_s','number','min="10" max="3600"')}
+   </div>
+   <h4>Eingänge</h4>
+    ${f('Multicast-Verwaltung (leer = aus)','multicast_url','text','placeholder="http://multicast:9150"')}
+    ${f('Feste Eingänge ohne Multicast-Verwaltung','eingaenge','text','placeholder="eifelradio/doku=239.255.20.40:5004, eifelradio/roh=239.255.20.41:5004"')}
+   <h4>Ablage für n8n</h4><div class="two">
+    ${f('HTTP-Adresse im Docker-Netz','http_basis')}
+    ${f('Pfad in der Samba-Freigabe','smb_basis')}
+   </div>
+   <div class="row-btn"><button class="btn pri" id="eGo">Speichern</button><button class="btn" id="dlgZu">Schließen</button><button class="btn" id="eNeu">${neustartFrage?(lf?`${lf} Mitschnitt${lf===1?'':'e'} wird abgeschlossen. Wirklich neu starten?`:'Wirklich neu starten?'):'Recorder neu starten'}</button></div><div id="eErr"></div>`);
+  $('#dlg [role=dialog]').classList.add('breit');
+}
+function einstOeffnen(){einstNeu=JSON.parse(JSON.stringify(EINST));neustartFrage=false;einstDialog()}
+async function einstSpeichern(){
+  const v=EINST.vorgaben||{},d={};
+  for(const k of Object.keys(v))if(JSON.stringify(einstNeu[k])!==JSON.stringify(EINST[k]))d[k]=JSON.stringify(einstNeu[k])===JSON.stringify(v[k])?null:einstNeu[k];
+  if(!Object.keys(d).length){$('#eErr').innerHTML='<div class="ok-msg">Nichts geändert.</div>';return}
+  try{const puffer='puffer_s' in d;EINST=await api('api/einstellungen',{method:'PUT',body:JSON.stringify(d)});einstNeu=JSON.parse(JSON.stringify(EINST));einstDialog();
+    $('#eErr').innerHTML=`<div class="ok-msg">Gespeichert.${puffer?' Der neue Puffer gilt nach einem Neustart des Recorders.':''}</div>`;dokuTab();eingaenge();laden(true)}
+  catch(e){$('#eErr').innerHTML=`<div class="err">${esc(e.message)}</div>`}
 }
 function ausDialog(w,von,bis){
   const v=new Date(von),b=new Date(bis);
@@ -439,6 +491,10 @@ async function laden(alles){
 document.addEventListener('click',async e=>{
   const t=e.target;
   if(t.id==='dlgZu'||t.id==='dlgBg'){dialog('');return}
+  if(t.id==='bEinst'||t.closest('[data-einst]')){einstOeffnen();return}
+  const ez=t.closest('[data-ezur]');if(ez){einstNeu[ez.dataset.ezur]=(EINST.vorgaben||{})[ez.dataset.ezur];einstDialog();return}
+  if(t.id==='eGo'){einstSpeichern();return}
+  if(t.id==='eNeu'){if(!neustartFrage){neustartFrage=true;einstDialog();return}try{await api('api/neustart',{method:'POST'});dialog('');melden('Recorder startet neu. Die Seite lädt in einigen Sekunden neu.',true);setTimeout(()=>location.reload(),8000)}catch(er){$('#eErr').innerHTML=`<div class="err">${esc(er.message)}</div>`}return}
   const r=t.closest('[data-rec]');if(r){sel={k:'rec',id:r.dataset.rec};if(zoom<24&&r.tagName==='TR')mitte=(AUF.find(a=>a.id===sel.id)||{}).von_ms??mitte;loeschFrage=null;insp();lanes();tabelle();return}
   const d=t.closest('[data-doku]');if(d){sel={k:'doku',w:d.dataset.w,pfad:d.dataset.doku};insp();lanes();return}
   const z=t.closest('[data-zoom]');if(z){zoom=+z.dataset.zoom;mitte=sel&&sel.k==='rec'?(AUF.find(a=>a.id===sel.id)||{}).von_ms??null:sel&&sel.k==='find'?sel.t:null;document.querySelectorAll('[data-zoom]').forEach(x=>x.classList.toggle('on',x===z));lanes();return}
@@ -458,10 +514,11 @@ document.addEventListener('click',async e=>{
   if(t.id==='rSave'){const l=JSON.parse(JSON.stringify(REG));if(regEdit.i<0)l.push(regEdit.r);else l[regEdit.i]=regEdit.r;try{await regelnSpeichern(l);regEdit=null;regeln();melden('Regeln gespeichert.',true)}catch(er){melden(er.message)}return}
 });
 document.addEventListener('change',e=>{
+  const ef=e.target.closest('[data-ef]');if(ef&&einstNeu){const k=ef.dataset.ef,alt=EINST.vorgaben||{};einstNeu[k]=typeof alt[k]==='number'?(ef.value===''?0:+ef.value):ef.value;einstDialog();return}
   const f=e.target.closest('[data-rf]');if(f&&regEdit){const k=f.dataset.rf,r=regEdit.r;r[k]=f.type==='checkbox'?f.checked:f.type==='number'?(f.value===''?0:+f.value):f.value;if(k==='art'||k==='format')regeln();return}
   const tg=e.target.closest('[data-rtag]');if(tg&&regEdit){const d=+tg.dataset.rtag,r=regEdit.r;r.tage=tg.checked?[...new Set([...(r.tage||[]),d])].sort():(r.tage||[]).filter(x=>x!==d)}
 });
-document.addEventListener('input',e=>{const f=e.target.closest('[data-rf]');if(f&&regEdit&&f.type!=='checkbox'&&f.tagName==='INPUT'){const r=regEdit.r;r[f.dataset.rf]=f.type==='number'?(f.value===''?0:+f.value):f.value}});
+document.addEventListener('input',e=>{const ef=e.target.closest('input[data-ef]');if(ef&&einstNeu){const k=ef.dataset.ef;einstNeu[k]=typeof (EINST.vorgaben||{})[k]==='number'?(ef.value===''?0:+ef.value):ef.value}const f=e.target.closest('[data-rf]');if(f&&regEdit&&f.type!=='checkbox'&&f.tagName==='INPUT'){const r=regEdit.r;r[f.dataset.rf]=f.type==='number'?(f.value===''?0:+f.value):f.value}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#dlg').innerHTML)dialog('')});
 function tagSetzen(d){tag=d;tag.setHours(12,0,0,0);$('#dTag').value=datum(tag);sel=sel&&sel.k==='rec'?sel:null;cursor=null;laden(true)}
 $('#dVor').onclick=()=>{const d=new Date(tag);d.setDate(d.getDate()-1);tagSetzen(d)};

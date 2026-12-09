@@ -361,7 +361,7 @@ pub fn pegel(sh: &Arc<Shared>, zustand: &mut HashMap<String, PegelZustand>) {
     zustand.retain(|k, _| gesehen.contains(k));
 }
 
-/// cmd.recorder.start / manueller Start: { welle?, eingang?, regel?, name?, dauer_s?, vorlauf_s?, format? }
+/// cmd.recorder.start / manueller Start: { welle?, eingang?, regel?, name?, dauer_s?, vorlauf_s?, format?, kbps? }
 pub fn start_befehl(sh: &Arc<Shared>, d: &Value, art: &str) -> Result<String, String> {
     let welle = txt(d.get("welle"));
     let welle = if welle.is_empty() { sh.cfg.welle.clone() } else { crate::util::teil(&welle) };
@@ -371,8 +371,8 @@ pub fn start_befehl(sh: &Arc<Shared>, d: &Value, art: &str) -> Result<String, St
             welle: welle.clone(),
             eingang: "roh".into(),
             regel_name: if art == "bus" { "Bus-Befehl".into() } else { "Manuell".into() },
-            format: "wav".into(),
-            kbps: 192,
+            format: sh.e().standard_format,
+            kbps: sh.e().standard_kbps,
             von_ms: unix_ms(),
             max_s: 4.0 * 3600.0,
             n8n: true,
@@ -399,8 +399,11 @@ pub fn start_befehl(sh: &Arc<Shared>, d: &Value, art: &str) -> Result<String, St
     if !f.is_empty() {
         a.format = f;
     }
+    if let Some(k) = d.get("kbps").and_then(|v| v.as_u64()).filter(|k| (32..=512).contains(k)) {
+        a.kbps = k as u32;
+    }
     if let Some(v) = d.get("vorlauf_s").and_then(|v| v.as_f64()) {
-        a.vorlauf_s = v.clamp(0.0, sh.cfg.puffer_s as f64);
+        a.vorlauf_s = v.clamp(0.0, sh.e().puffer_s as f64);
         a.von_ms = unix_ms() - (a.vorlauf_s * 1000.0) as i64;
     }
     if let Some(s) = d.get("dauer_s").and_then(|v| v.as_f64()).filter(|s| *s > 0.0) {

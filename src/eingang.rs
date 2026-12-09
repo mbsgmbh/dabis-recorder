@@ -83,6 +83,8 @@ pub struct Eingang {
     pub herkunft: String,
     pub ring: Mutex<Ring>,
     pub pegel_dbfs: AtomicF64,
+    /// ab so vielen Sekunden ohne Pakete wird eine Lücke gemeldet (änderbar)
+    pub luecke_s: AtomicF64,
     pub pakete: AtomicU64,
     /// unix ms des letzten Pakets (0 = noch keins)
     pub letztes_ms: AtomicI64,
@@ -116,6 +118,7 @@ pub fn starten(welle: &str, name: &str, adresse: SocketAddrV4, format: &str, tit
         herkunft: herkunft.into(),
         ring: Mutex::new(Ring::neu(puffer_s)),
         pegel_dbfs: AtomicF64::default(),
+        luecke_s: AtomicF64::default(),
         pakete: AtomicU64::new(0),
         letztes_ms: AtomicI64::new(0),
         luecke_seit: AtomicI64::new(unix_ms()),
@@ -124,10 +127,11 @@ pub fn starten(welle: &str, name: &str, adresse: SocketAddrV4, format: &str, tit
         verschwunden: AtomicBool::new(false),
     });
     e.pegel_dbfs.set(f64::NEG_INFINITY);
+    e.luecke_s.set(luecke_s);
     let e2 = e.clone();
     std::thread::Builder::new()
         .name(format!("rx-{}", e.schluessel()))
-        .spawn(move || empfang(e2, iface, luecke_s, ev))
+        .spawn(move || empfang(e2, iface, ev))
         .unwrap();
     e
 }
@@ -191,7 +195,7 @@ pub fn nutzlast(buf: &[u8]) -> Option<&[u8]> {
     (off <= end).then(|| &buf[off..end])
 }
 
-fn empfang(e: Arc<Eingang>, iface: Option<String>, luecke_s: f64, ev: crate::Ev) {
+fn empfang(e: Arc<Eingang>, iface: Option<String>, ev: crate::Ev) {
     let mut sock: Option<(SocketAddrV4, UdpSocket)> = None;
     let mut pkt = vec![0u8; 2048];
     let mut s = Vec::with_capacity(4096);
@@ -275,7 +279,7 @@ fn empfang(e: Arc<Eingang>, iface: Option<String>, luecke_s: f64, ev: crate::Ev)
                 ring.schreiben(&s, jetzt_ms);
             }
             let seit = e.luecke_seit.load(Relaxed);
-            if !gemeldet && seit != 0 && (jetzt_ms - seit) as f64 >= luecke_s * 1000.0 {
+            if !gemeldet && seit != 0 && (jetzt_ms - seit) as f64 >= e.luecke_s.get() * 1000.0 {
                 gemeldet = true;
                 drop(ring);
                 ev(&e.welle, "luecke", serde_json::json!({ "eingang": e.name, "aktiv": true, "seit": crate::util::iso(seit) }));

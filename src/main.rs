@@ -31,7 +31,7 @@ use std::time::{Duration, Instant};
 /// Ereignis eines Eingangs: (Welle, Typ, Daten)
 pub type Ev = Arc<dyn Fn(&str, &str, Value) + Send + Sync>;
 
-static STOP: AtomicBool = AtomicBool::new(false);
+pub static STOP: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn on_signal(_: libc::c_int) {
     STOP.store(true, Relaxed);
@@ -39,14 +39,14 @@ extern "C" fn on_signal(_: libc::c_int) {
 
 /// Eingänge aus Multicast-Verwaltung und EINGAENGE abgleichen; Doku für Doku-Eingänge starten
 fn eingaenge_abgleichen(sh: &Arc<Shared>, ev: &Ev) {
-    let mut soll: Vec<mcast::Gefunden> = sh
-        .cfg
-        .feste
+    let einst = sh.e();
+    let feste = einst.feste();
+    let mut soll: Vec<mcast::Gefunden> = feste
         .iter()
         .map(|f| mcast::Gefunden { welle: f.welle.clone(), name: f.name.clone(), adresse: f.adresse, format: "L24".into(), titel: String::new() })
         .collect();
     let mut dienst_ok = false;
-    if let Some(url) = sh.cfg.multicast_url.as_deref() {
+    if let Some(url) = einst.multicast() {
         match mcast::suchen(url) {
             Ok(g) => {
                 dienst_ok = true;
@@ -73,6 +73,10 @@ fn eingaenge_abgleichen(sh: &Arc<Shared>, ev: &Ev) {
         match map.get(&k) {
             Some(e) => {
                 e.verschwunden.store(false, Relaxed);
+                // Doku-Eingang geändert: Doku hier starten (die alte endet von selbst)
+                if g.name == einst.doku_eingang && !sh.doku.lock().unwrap().contains_key(&k) {
+                    doku::starten(sh.clone(), e.clone());
+                }
                 let mut a = e.adresse.lock().unwrap();
                 if *a != g.adresse {
                     log!("Eingang {k}: Adresse {} → {}", *a, g.adresse);
@@ -84,10 +88,10 @@ fn eingaenge_abgleichen(sh: &Arc<Shared>, ev: &Ev) {
                 }
             }
             None => {
-                log!("Eingang {k} gefunden: {} ({})", g.adresse, if sh.cfg.feste.iter().any(|f| f.welle == g.welle && f.name == g.name) { "fest" } else { "Multicast-Verwaltung" });
-                let herkunft = if sh.cfg.feste.iter().any(|f| f.welle == g.welle && f.name == g.name) { "fest" } else { "multicast" };
-                let e = eingang::starten(&g.welle, &g.name, g.adresse, &g.format, &g.titel, herkunft, sh.cfg.puffer_s, sh.cfg.rtp_iface.clone(), sh.cfg.luecke_s, ev.clone());
-                if g.name == sh.cfg.doku_eingang {
+                log!("Eingang {k} gefunden: {} ({})", g.adresse, if feste.iter().any(|f| f.welle == g.welle && f.name == g.name) { "fest" } else { "Multicast-Verwaltung" });
+                let herkunft = if feste.iter().any(|f| f.welle == g.welle && f.name == g.name) { "fest" } else { "multicast" };
+                let e = eingang::starten(&g.welle, &g.name, g.adresse, &g.format, &g.titel, herkunft, einst.puffer_s, sh.cfg.rtp_iface.clone(), einst.luecke_s, ev.clone());
+                if g.name == einst.doku_eingang {
                     doku::starten(sh.clone(), e.clone());
                 }
                 map.insert(k, e);
@@ -131,7 +135,7 @@ fn main() {
             std::process::exit(2);
         }
     };
-    log!("DABiS Recorder {} startet, Daten in {}, Doku-Eingang „{}“", env!("CARGO_PKG_VERSION"), cfg.daten.display(), cfg.doku_eingang);
+    log!("DABiS Recorder {} startet, Daten in {}, Doku-Eingang „{}“", env!("CARGO_PKG_VERSION"), cfg.daten.display(), cfg.vorgaben.doku_eingang);
     unsafe {
         libc::signal(libc::SIGTERM, on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t);
         libc::signal(libc::SIGINT, on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t);
@@ -143,6 +147,7 @@ fn main() {
         }
     }
     let sh = Arc::new(Shared::new(cfg.clone()));
+    sh.einstellungen_laden();
     *sh.aufnahmen.lock().unwrap() = shared::json_laden(&sh.pfad("aufnahmen.json")).unwrap_or_default();
     mitschnitt::nach_neustart(&sh);
     match shared::json_laden::<Vec<regeln::Regel>>(&sh.pfad("regeln.json")) {
