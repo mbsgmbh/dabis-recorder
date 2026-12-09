@@ -23,7 +23,7 @@ mod zeit;
 
 use serde_json::{json, Value};
 use shared::Shared;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -173,6 +173,20 @@ fn main() {
     };
 
     let erledigt = Mutex::new(HashSet::new());
+    // Pegel-Regeln: eigener Takt (100 ms), unabhängig von der Hauptschleife
+    {
+        let s = sh.clone();
+        std::thread::Builder::new()
+            .name("pegel".into())
+            .spawn(move || {
+                let mut z = HashMap::new();
+                while !s.stop.load(Relaxed) {
+                    std::thread::sleep(Duration::from_millis(100));
+                    regeln::pegel(&s, &mut z);
+                }
+            })
+            .unwrap();
+    }
     let mut letzte_suche = Instant::now() - Duration::from_secs(3600);
     let mut letzter_status = Instant::now();
     let mut letztes_aufraeumen = Instant::now() - Duration::from_secs(3000);

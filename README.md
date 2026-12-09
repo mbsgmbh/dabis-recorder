@@ -27,6 +27,7 @@ ein Mitschnitt kann also vor seinem Auslöser beginnen.
 | trigger | `playout.<welle>.trigger`: Befehlsnummer, Triggername oder `drop:<id>` | Stopp-Trigger + Nachlauf oder Höchstdauer |
 | sendeplan | `sendeplan.<welle>.faellig.<schlüssel>` (Zusatzfeld 2 `n8n:<schlüssel> -10`) | Elementdauer + Nachlauf |
 | zeitplan | Wochentage, von (Ortszeit) | bis |
+| pegel | Spitzenpegel des Eingangs `pegel_start_ms` lang über `pegel_start_db` (Vorgabe −30 dBFS, 500 ms); Beginn = erster lauter Moment minus Vorlauf | `pegel_stopp_ms` lang unter `pegel_stopp_db` (Vorgabe −45 dBFS, 10 000 ms) + Nachlauf. Nach Stopp von Hand erst nach einer ruhigen Phase wieder |
 | bus | `cmd.recorder.start` mit `{ "regel": "<id>" }` | `cmd.recorder.stop` oder Höchstdauer |
 | manuell | Oberfläche oder `POST api/aufnahmen` | Stopp oder Dauer |
 

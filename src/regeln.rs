@@ -5,6 +5,8 @@
 //!   zeitplan   Wochentage + von/bis in Ortszeit
 //!   bus        cmd.recorder.start mit { regel } (z. B. aus n8n oder dem Distributor)
 //!   manuell    nur über die Oberfläche oder die API
+//!   pegel      Start, wenn der Eingang eine Zeit lang über der Start-Schwelle liegt,
+//!              Stopp, wenn er eine Zeit lang unter der Stopp-Schwelle bleibt
 
 use crate::mitschnitt::{self, Auftrag};
 use crate::shared::Shared;
@@ -12,7 +14,7 @@ use crate::util::{txt, unix_ms};
 use crate::zeit::{ms_aus, ort, uhr_lesen, zeitpunkt_lesen};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -59,6 +61,29 @@ pub struct Regel {
     /// 0 = bis gelöscht
     #[serde(default)]
     pub aufbewahren_tage: u32,
+    /// pegel: Start, wenn der Spitzenpegel `pegel_start_ms` lang über `pegel_start_db` liegt
+    #[serde(default = "d_start_db")]
+    pub pegel_start_db: f64,
+    #[serde(default = "d_start_ms")]
+    pub pegel_start_ms: u64,
+    /// pegel: Stopp, wenn er `pegel_stopp_ms` lang unter `pegel_stopp_db` bleibt
+    #[serde(default = "d_stopp_db")]
+    pub pegel_stopp_db: f64,
+    #[serde(default = "d_stopp_ms")]
+    pub pegel_stopp_ms: u64,
+}
+
+fn d_start_db() -> f64 {
+    -30.0
+}
+fn d_start_ms() -> u64 {
+    500
+}
+fn d_stopp_db() -> f64 {
+    -45.0
+}
+fn d_stopp_ms() -> u64 {
+    10_000
 }
 
 fn ja() -> bool {
@@ -74,7 +99,7 @@ fn d_kbps() -> u32 {
     192
 }
 
-pub const ARTEN: [&str; 5] = ["trigger", "sendeplan", "zeitplan", "bus", "manuell"];
+pub const ARTEN: [&str; 6] = ["trigger", "sendeplan", "zeitplan", "pegel", "bus", "manuell"];
 
 impl Regel {
     pub fn pruefen(&self) -> Result<(), String> {
@@ -104,6 +129,17 @@ impl Regel {
                 }
                 if self.tage.is_empty() || self.tage.iter().any(|d| !(1..=7).contains(d)) {
                     return Err(format!("{t}: mindestens einen Wochentag wählen"));
+                }
+            }
+            "pegel" => {
+                if !(-90.0..=0.0).contains(&self.pegel_start_db) || !(-90.0..=0.0).contains(&self.pegel_stopp_db) {
+                    return Err(format!("{t}: Schwellen −90 bis 0 dBFS"));
+                }
+                if self.pegel_stopp_db > self.pegel_start_db {
+                    return Err(format!("{t}: Stopp-Schwelle muss unter oder gleich der Start-Schwelle liegen"));
+                }
+                if self.pegel_start_ms > 600_000 || self.pegel_stopp_ms > 3_600_000 {
+                    return Err(format!("{t}: Start-Dauer höchstens 600000 ms, Stopp-Dauer höchstens 3600000 ms"));
                 }
             }
             _ => {}
@@ -254,6 +290,77 @@ pub fn zeitplaene(sh: &Arc<Shared>, erledigt: &Mutex<HashSet<String>>) {
     erledigt.lock().unwrap().retain(|k| k.rsplit('|').next().and_then(|t| t.parse::<i64>().ok()).map(|t| t > jetzt - 3 * 86_400_000).unwrap_or(false));
 }
 
+/// Zustand einer Pegel-Regel je Welle
+#[derive(Default)]
+pub struct PegelZustand {
+    ueber_seit: Option<i64>,
+    unter_seit: Option<i64>,
+    /// erst nach einer ruhigen Phase wieder startbereit (nach Stopp von Hand oder Höchstdauer)
+    gesperrt: bool,
+}
+
+/// Was eine Pegel-Regel bei einem Messwert tut (reine Logik, testbar)
+#[derive(Debug, PartialEq)]
+pub enum PegelAktion {
+    Nichts,
+    Start(i64),
+    Stopp,
+}
+
+pub fn pegel_schritt(r: &Regel, z: &mut PegelZustand, pegel: f64, jetzt: i64, laeuft: bool) -> PegelAktion {
+    let ueber = pegel > r.pegel_start_db;
+    let unter = !(pegel >= r.pegel_stopp_db);
+    z.ueber_seit = if ueber { z.ueber_seit.or(Some(jetzt)) } else { None };
+    z.unter_seit = if unter { z.unter_seit.or(Some(jetzt)) } else { None };
+    let ruhig = z.unter_seit.map(|t| jetzt - t >= r.pegel_stopp_ms as i64).unwrap_or(false);
+    if laeuft {
+        // laut beendet (von Hand, Höchstdauer): erst nach Ruhe wieder starten
+        z.gesperrt = !ruhig;
+        return if ruhig { PegelAktion::Stopp } else { PegelAktion::Nichts };
+    }
+    if ruhig {
+        z.gesperrt = false;
+    }
+    match z.ueber_seit {
+        Some(t) if !z.gesperrt && jetzt - t >= r.pegel_start_ms as i64 => {
+            z.gesperrt = true;
+            PegelAktion::Start(t)
+        }
+        _ => PegelAktion::Nichts,
+    }
+}
+
+/// Pegel-Regeln prüfen (alle 100 ms). Beginn = Zeitpunkt, ab dem der Pegel über der Schwelle lag, minus Vorlauf.
+pub fn pegel(sh: &Arc<Shared>, zustand: &mut HashMap<String, PegelZustand>) {
+    let jetzt = unix_ms();
+    let regeln: Vec<Regel> = sh.regeln.lock().unwrap().iter().filter(|r| r.aktiv && r.art == "pegel").cloned().collect();
+    let eingaenge: Vec<_> = sh.eingaenge.lock().unwrap().values().cloned().collect();
+    let mut gesehen = HashSet::new();
+    for r in &regeln {
+        for e in eingaenge.iter().filter(|e| e.name == r.eingang && r.passt_welle(&e.welle)) {
+            let k = format!("{}|{}", r.id, e.welle);
+            gesehen.insert(k.clone());
+            let z = zustand.entry(k).or_default();
+            let lauf = laeuft(sh, &r.id, &e.welle);
+            let p = if e.empfaengt() { e.pegel_dbfs.get() } else { f64::NEG_INFINITY };
+            match pegel_schritt(r, z, p, jetzt, lauf.is_some()) {
+                PegelAktion::Start(t) => {
+                    let mut a = r.auftrag(&e.welle, t);
+                    a.ausloeser = json!({ "art": "pegel", "start_db": r.pegel_start_db, "stopp_db": r.pegel_stopp_db, "pegel_dbfs": (p * 10.0).round() / 10.0 });
+                    melden(sh, &e.welle, r, mitschnitt::starten(sh, a));
+                }
+                PegelAktion::Stopp => {
+                    if let Some(id) = lauf {
+                        let _ = mitschnitt::stoppen(sh, &id, true);
+                    }
+                }
+                PegelAktion::Nichts => {}
+            }
+        }
+    }
+    zustand.retain(|k, _| gesehen.contains(k));
+}
+
 /// cmd.recorder.start / manueller Start: { welle?, eingang?, regel?, name?, dauer_s?, vorlauf_s?, format? }
 pub fn start_befehl(sh: &Arc<Shared>, d: &Value, art: &str) -> Result<String, String> {
     let welle = txt(d.get("welle"));
@@ -345,11 +452,16 @@ pub fn beispiele() -> Vec<Regel> {
         dateiname: String::new(),
         n8n: true,
         aufbewahren_tage: 365,
+        pegel_start_db: d_start_db(),
+        pegel_start_ms: d_start_ms(),
+        pegel_stopp_db: d_stopp_db(),
+        pegel_stopp_ms: d_stopp_ms(),
     };
     vec![
         Regel { start: "1201".into(), stopp: "1202".into(), vorlauf_s: 10.0, nachlauf_s: 5.0, max_min: 60.0, ..r("interviews", "Interviews", "trigger", "roh") },
         Regel { schluessel: "mitschnitt".into(), vorlauf_s: 2.0, nachlauf_s: 5.0, format: "mp3".into(), kbps: 320, ..r("sendeplan", "Sendeplan-Mitschnitt", "sendeplan", "doku") },
         Regel { tage: vec![1, 2, 3, 4, 5], von: "06:00".into(), bis: "10:00".into(), format: "flac".into(), max_min: 0.0, ..r("morgenshow", "Morgenshow", "zeitplan", "doku") },
+        Regel { vorlauf_s: 2.0, nachlauf_s: 2.0, max_min: 180.0, ..r("studio-pegel", "Studio bei Pegel", "pegel", "studio") },
     ]
 }
 
@@ -375,5 +487,34 @@ mod tests {
         let mut r = beispiele().remove(0);
         r.id = "a b".into();
         assert!(r.pruefen().is_err());
+        let mut r = beispiele().remove(3);
+        r.pegel_stopp_db = -10.0;
+        assert!(r.pruefen().is_err());
+    }
+    #[test]
+    fn pegel_regel() {
+        let r = beispiele().remove(3); // Start > −30 dB für 500 ms, Stopp < −45 dB für 10 s
+        let mut z = PegelZustand::default();
+        let s = |z: &mut PegelZustand, p: f64, t: i64, l: bool| pegel_schritt(&r, z, p, t, l);
+        assert_eq!(s(&mut z, -20.0, 0, false), PegelAktion::Nichts);
+        assert_eq!(s(&mut z, -40.0, 300, false), PegelAktion::Nichts); // kurz unter Start-Schwelle: Zähler neu
+        assert_eq!(s(&mut z, -20.0, 400, false), PegelAktion::Nichts);
+        assert_eq!(s(&mut z, -20.0, 900, false), PegelAktion::Start(400));
+        // läuft: zwischen den Schwellen und kurze Pausen stoppen nicht
+        assert_eq!(s(&mut z, -40.0, 1000, true), PegelAktion::Nichts);
+        assert_eq!(s(&mut z, f64::NEG_INFINITY, 2000, true), PegelAktion::Nichts);
+        assert_eq!(s(&mut z, -20.0, 5000, true), PegelAktion::Nichts);
+        assert_eq!(s(&mut z, -60.0, 6000, true), PegelAktion::Nichts);
+        assert_eq!(s(&mut z, -60.0, 16000, true), PegelAktion::Stopp);
+        // nach dem Stopp sofort wieder laut: startet neu (Ruhe war lang genug)
+        assert_eq!(s(&mut z, -20.0, 16500, false), PegelAktion::Nichts);
+        assert_eq!(s(&mut z, -20.0, 17000, false), PegelAktion::Start(16500));
+        // Stopp von Hand während es laut ist: erst nach Ruhe wieder startbereit
+        assert_eq!(s(&mut z, -20.0, 18000, true), PegelAktion::Nichts);
+        assert_eq!(s(&mut z, -20.0, 19000, false), PegelAktion::Nichts);
+        assert_eq!(s(&mut z, -60.0, 20000, false), PegelAktion::Nichts);
+        assert_eq!(s(&mut z, -60.0, 30000, false), PegelAktion::Nichts);
+        assert_eq!(s(&mut z, -20.0, 31000, false), PegelAktion::Nichts);
+        assert_eq!(s(&mut z, -20.0, 31500, false), PegelAktion::Start(31000));
     }
 }
